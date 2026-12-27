@@ -221,7 +221,7 @@ export function driveAI(driver, car, cars, dt, track, now) {
   // --- target speed
   const grip = car.tyreTemp.reduce((a, t) => a + Math.max(.86, 1 - .16 * ((t - SPEC.tempBest) / 60) ** 2), 0) / 4, vAt = k => lerp(at(pl.v, k), laneV(pl, st.lane, k, at), smooth(st.w * 1.2));
   const kv = u + V * .07 / DS, bend = clamp(Math.abs(at(line.k, kv + 3)) * 250, 0, 1), scale = (1 + noise2 * wob * .03 - wob * .012) * st.slipK * lerp(1, Math.sqrt(grip) * (1 - .055 * car.dirty), bend);
-  let vT = vAt(kv) * scale, aff = (vAt(kv + 1.5) ** 2 - vAt(kv) ** 2) / (3 * DS) * scale; const off = Math.abs(car.d) > track.HALF + 1.2;
+  let vT = vAt(kv) * scale, aff = (vAt(kv + 1.5) ** 2 - vAt(kv) ** 2) / (3 * DS) * scale; const off = car.surface.filter(x => x === 'grass' || x === 'gravel').length > 1;
   const miss = Math.abs(car.d - ref); if (miss > 1.5 && V > 20) vT *= 1 - clamp((miss - 1.5) * .025, 0, .2) * Math.max(bend, .3); if (off) { vT = Math.min(vT * .7, 45); aff = Math.min(aff, 0); }
   // Off the usual line: will the tyres stop the car drifting to the outside before the road ends?
   if (V > 15 && (st.w > .1 || Math.abs(st.push) > .5 || miss > 1.2)) {
@@ -268,6 +268,7 @@ export function driveAI(driver, car, cars, dt, track, now) {
     if (t > 3.2 || (t > .9 && car.gear > 0) || (t > 1 && behind && Math.abs(head) < 1) || car.speed < -7) { st.rev = 0; st.want = null; }
     else { throttle = 0; brake = 1; const eta = wrap(th - car.h); steer = clamp(eta, -1, 1) * .38; }
   }
+  if (!st.rev && car.gear < 0) { throttle = 1; brake = 0; }   // in reverse gear the pedals swap: this stops the car and selects first
   out.steer = clamp((steer - car.steerZero) / Math.max(.05, car.steerGain), -1, 1); out.throttle = clamp(throttle, 0, 1); out.brake = clamp(brake, 0, 1);
   if (!(out.steer === out.steer)) out.steer = 0; if (!(out.throttle === out.throttle)) out.throttle = 0; if (!(out.brake === out.brake)) out.brake = 0;
   return out;

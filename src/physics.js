@@ -49,14 +49,24 @@ export function driveForce(v) {
   return best;
 }
 
-const GRIP = { road: 1, kerb: .96, grass: .45, gravel: .50 }, ROLL = { road: .012, kerb: .015, grass: .07, gravel: .28 };
-/** 'road' | 'kerb' | 'grass' | 'gravel'. Gravel traps lie on the outside of corners tighter than 160 m radius. */
+const GRIP = { road: 1, kerb: .96, runoff: .94, grass: .45, gravel: .50 }, ROLL = { road: .012, kerb: .015, runoff: .015, grass: .07, gravel: .28 };
+// Track edges, laid out to match what src/world.js draws: kerbs at corners, a paved strip on the outside of tight ones, then gravel.
+const edges = new WeakMap();
+function edgesOf(track) {
+  let e = edges.get(track); if (e) return e; const N = track.N, mk = () => [new Float32Array(N), new Float32Array(N)], ix = i => ((i % N) + N) % N; e = { kerb: mk(), run: mk(), grav: mk() };
+  for (let i = 0; i < N && N > 100; i++) {
+    const k = track.points[i].k, q = i > N / 2 ? i - N : i; if (q >= -42 && q <= 66) e.run[0][i] = 13;
+    if (Math.abs(k) < .0042) continue; const out = k > 0 ? 1 : 0;                  // side 0 left, 1 right
+    for (let j = -7; j <= 7; j++) e.kerb[1 - out][ix(i + j)] = 1; for (let j = -4; j <= 14; j++) e.kerb[out][ix(i + j)] = 1;
+    if (Math.abs(k) > .0062) for (let j = -12; j <= 16; j++) { const n = ix(i + j); e.run[out][n] = Math.max(e.run[out][n], 3.4); if (e.run[out][n] < 5) e.grav[out][n] = 8; }
+  }
+  edges.set(track, e); return e;
+}
+/** 'road' | 'kerb' | 'runoff' (paved) | 'grass' | 'gravel' at offset d beside track point idx. */
 export function surfaceAt(track, idx, d) {
-  const a = Math.abs(d);
-  if (a < track.HALF) return 'road';
-  if (a < track.HALF + track.KERB) return 'kerb';
-  if (a > track.HALF + track.KERB + 2.5) { const k = track.points[idx].k; if (Math.abs(k) > 1 / 160 && d * k > 0) return 'gravel'; }
-  return 'grass';
+  const a = Math.abs(d); if (a < track.HALF) return 'road';
+  const e = edgesOf(track), s = d > 0 ? 1 : 0, x = a - track.HALF - track.KERB; if (x < 0) return e.kerb[s][idx] ? 'kerb' : 'runoff';
+  const run = e.run[s][idx]; return x < run ? 'runoff' : x < run + e.grav[s][idx] ? 'gravel' : 'grass';
 }
 
 export function createCar(track, pose = {}) {
@@ -80,8 +90,8 @@ export function resetCar(car, track, { x = 0, z = 0, h = 0, s } = {}) {
 function attitude(car, track, dt) {
   const sh = Math.sin(car.h), ch = Math.cos(car.h), e = 1.8, H0 = track.height, y = H0(car.x, car.z), V = Math.abs(car.speed);
   let kp = 0, kr = 0, kh = 0;
-  for (let i = 0; i < 4; i++) { const f = car.surface[i]; if (f === 'road' || V < 1) continue; const b = Math.sin((car.s + PX[i]) * (f === 'kerb' ? 2.6 : 1.1) + i * 1.9) * (f === 'kerb' ? .016 : .022) * Math.min(1, V / 12); kp += (i < 2 ? -b : b) / L / 2; kr += (i & 1 ? -b : b) / 3.1; kh -= b / 4; }
-  const tp = clamp(-car.axF * 2.6e-4, -.008, .015) + kp, tr = clamp(-car.ayF * 3.4e-4, -.02, .02) + kr, th = clamp(DOWN * car.speed * car.speed * 9e-7, 0, .025) + kh;
+  for (let i = 0; i < 4; i++) { const f = car.surface[i]; if (f === 'road' || f === 'runoff' || V < 1) continue; const b = Math.sin((car.s + PX[i]) * (f === 'kerb' ? 2.6 : 1.1) + i * 1.9) * (f === 'kerb' ? .016 : .022) * Math.min(1, V / 12); kp += (i < 2 ? -b : b) / L / 2; kr += (i & 1 ? -b : b) / 3.1; kh -= b / 4; }
+  const tp = clamp(-car.axF * 2.6e-4, -.008, .015) + kp, tr = clamp(-car.ayF * 3.4e-4, -.02, .02) + kr, th = clamp(DOWN * car.speed * car.speed * 4.5e-7, 0, .013) + kh;
   car.pitchV += ((tp - car.bodyPitch) * 900 - car.pitchV * 21) * dt; car.rollV += ((tr - car.bodyRoll) * 900 - car.rollV * 21) * dt; car.heaveV += ((th - car.heave) * 1200 - car.heaveV * 24) * dt;
   car.bodyPitch = clamp(car.bodyPitch + car.pitchV * dt, -.05, .05); car.bodyRoll = clamp(car.bodyRoll + car.rollV * dt, -.05, .05); car.heave = clamp(car.heave + car.heaveV * dt, -.04, .05);
   car.y = y - car.heave;
@@ -166,7 +176,7 @@ export function stepCar(car, input, dt, track, opts = NONE) {
       const ax = i >> 1, pu = u - r * PY[i], pv = v + r * PX[i], c = ax ? 1 : cd, s = ax ? 0 : sd;
       const wu = pu * c + pv * s, wv = pv * c - pu * s, surf = wSurf[i];
       let fz = load[i];
-      if (surf !== 'road' && V > 2) { const ph = (car.s + PX[i]) * (surf === 'kerb' ? 2.6 : 1.1) + i * 1.9; fz *= 1 + Math.sin(ph) * (surf === 'kerb' ? .10 : .16); }
+      if (surf !== 'road' && surf !== 'runoff' && V > 2) { const ph = (car.s + PX[i]) * (surf === 'kerb' ? 2.6 : 1.1) + i * 1.9; fz *= 1 + Math.sin(ph) * (surf === 'kerb' ? .10 : .16); }
       const T = car.tyreTemp[i], q = (T - SPEC.tempBest) / 60, grip = GRIP[surf] * gripScale * Math.max(.86, 1 - .16 * q * q);
       const mx = muAt(fz, ax, false) * grip * fz, my = muAt(fz, ax, true) * grip * fz;
       const I = (ax ? SPEC.wheelInertiaR + eInertia : SPEC.wheelInertiaF), den = Math.max(Math.abs(wu), 3), kp = SPEC.kappaPeak;

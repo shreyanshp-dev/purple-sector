@@ -86,7 +86,7 @@ export function createRace({ track, mode, entries, laps = 5, onEvent = () => {},
         if (!r.driver) r.driver = createDriver(track, { skills: { pace: 45, braking: 50, cornering: 45, consistency: 100, aggression: 10, defending: 0, reactions: 80, starts: 50 }, seed: 99, name: r.name });
         if (ai) Object.assign(r.input, driveAI(r.driver, c, cars, H * AI_EVERY, track, t));
       }
-      stepCar(c, r.input, H, track, r.player && !race.auto ? opts : AI_OPTS);
+      stepCar(c, r.input, H, track, r.player && !r.done && !race.auto ? opts : AI_OPTS);
       const mark = r.next * third;
       if (before < mark && c.progress >= mark) crossed(r, t - (c.progress - mark) / Math.max(1e-6, c.progress - before) * H);
       if (ai) { limits(r); note(r, t); }
