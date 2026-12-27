@@ -1,4 +1,5 @@
 // Joins everything together: settings, input, cameras, the race loop and rendering.
+import { createPace } from './pace.js';
 import * as THREE from 'three';
 import { createTrack } from './track.js';
 import { createRace, H } from './race.js';
@@ -35,7 +36,8 @@ let world, post; const models = [];
 await new Promise(r => setTimeout(r, 30));
 try { world = await createWorld({ scene, renderer, track, quality: set.quality }); post = await createPost({ renderer, scene, camera, world, quality: set.quality }); } catch (e) { fail('The game could not start. Reload the page to try again.', e); }
 const ghost = createCarModel({ envMap: world.envMap, livery: LIVERIES[0], quality: 'medium' }); ghost.setGhost(true); ghost.group.visible = false; ghost.group.rotation.order = 'YXZ'; scene.add(ghost.group);
-const rivalQ = () => set.quality === 'low' ? 'low' : 'medium', carQ = r => r.player ? set.quality : rivalQ();   // rivals use a lighter model
+let eff = set.quality;                             // graphics level in use; can be lighter than the one picked
+const rivalQ = () => eff === 'low' ? 'low' : 'medium', carQ = r => r.player ? eff : rivalQ();   // rivals use a lighter model
 function model(i) { while (models.length <= i) { const m = createCarModel({ envMap: world.envMap, livery: LIVERIES[0], quality: rivalQ() }); m.group.rotation.order = 'YXZ'; scene.add(m.group); models.push(m); } return models[i]; }
 
 /* ---------- Modes ---------- */
@@ -73,8 +75,9 @@ function attract() { mode = 'menu'; fillResults = null; build('menu'); $('hud').
 const act = {
   start, quit: attract, recover() { race.recover(); snap = true; act.resume(); }, camera: nextCam, resume() { mode = 'play'; ui.hide(); document.activeElement?.blur(); },
   skills() { race.runs.forEach(r => { if (r.src && r.driver) Object.assign(r.driver.skills, r.src.skills); }); },
-  changed(k) { if (k === 'quality') { world.setQuality(set.quality); post.setQuality(set.quality); race.runs.forEach((r, i) => models[i].setQuality(carQ(r))); size(); } if (k === 'cam') view = set.cam; }
+  changed(k) { if (k === 'quality') { pacer = createPace(fullPx(), tiersLeft()); px = pacer.px; was = 0; applyQuality(set.quality); size(); } if (k === 'cam') view = set.cam; }
 };
+function applyQuality(q) { eff = q; world.setQuality(q); post.setQuality(q); race.runs.forEach((r, i) => models[i].setQuality(carQ(r))); }
 const ui = createUI({ set, store, liveries: LIVERIES, track, act });
 function pause() { if (mode !== 'play') return; mode = 'paused'; for (const k in inp) inp[k] = 0; ui.paused(); }
 
@@ -137,12 +140,14 @@ function aimCamera(c, m, dt) {
 const b0 = (c, w) => ({ speed: w === 'tv' ? 0 : Math.abs(c.speed), shake: calm ? 0 : c.hit || 0, onboard: w === 'pod' || w === 'nose' });
 
 /* ---------- Loop ---------- */
-let px = Math.min(devicePixelRatio || 1, 1.5), slowSum = 0, slowN = 0, was = 0, settled = false;
+const TIERS = ['high', 'medium', 'low'], tiersLeft = () => 2 - Math.max(0, TIERS.indexOf(set.quality)), fullPx = () => Math.min(devicePixelRatio || 1, 1.5);
+let pacer = createPace(fullPx(), tiersLeft()), px = pacer.px, was = 0;
 function size() { renderer.setPixelRatio(px); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); post.setSize(innerWidth, innerHeight, px); }
 addEventListener('resize', size);
-function pace(d) {                         // lower the resolution if frames are slow, undo it if that did not help
-  if (settled || d > .2 || document.hidden) return; slowSum += d; if (++slowN < 120) return; const a = slowSum / slowN; slowSum = slowN = 0;
-  if (was && a > was * .92) { px /= .8; size(); settled = true; } else if (a > 1 / 50 && px > .7) { was = a; px *= .8; size(); } else was = 0;
+function pace(d) {                         // slow frames: less sharp first, then lighter graphics than the ones picked (the saved choice stays)
+  if (document.hidden) return; const p = pacer.frame(d); if (!p) return;
+  if (p.drop !== was) { was = p.drop; applyQuality(TIERS[Math.max(0, TIERS.indexOf(set.quality)) + p.drop]); if (mode === 'play') ui.toast('Lighter graphics to keep it smooth'); }
+  px = p.px; size();
 }
 function pose(m, c, ahead) { m.group.position.set(c.x + (c.vx || 0) * ahead, c.y, c.z + (c.vz || 0) * ahead); m.group.rotation.set(c.pitch || 0, c.h, c.roll || 0); }
 function advance(dt) { acc += Math.min(dt, .1); const h = human(), o = { assists: ASSISTS[set.assists], gripScale: 1, powerScale: 1 }; while (acc >= H) { race.step(h, o); acc -= H; } }
@@ -167,4 +172,4 @@ function frame(t) {
   draw(dt); requestAnimationFrame(frame);
 }
 size(); attract(); $('load').hidden = true; requestAnimationFrame(frame);
-window.PS = { get race() { return race; }, get mode() { return mode; }, set, start, attract, draw, camera, renderer, models, world, post, inp, advance, view: v => { view = v; snap = true; } };   // for testing
+window.PS = { get race() { return race; }, get mode() { return mode; }, set, start, attract, draw, camera, renderer, models, world, post, inp, advance, pace, get eff() { return eff; }, get px() { return px; }, view: v => { view = v; snap = true; } };   // for testing
