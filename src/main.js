@@ -16,7 +16,7 @@ const fail = (msg, e) => { $('load').hidden = false; $('loadText').textContent =
 
 /* ---------- Saved settings ---------- */
 const KEY = 'purple-sector-2', FIELD = [['Vale', 'VAL', 'elite'], ['Okoro', 'OKO', 'elite'], ['Lindqvist', 'LIN', 'elite'], ['Tanaka', 'TAN', 'elite'], ['Marchetti', 'MAR', 'pro'], ['Duarte', 'DUA', 'pro'], ['Kowal', 'KOW', 'pro'], ['Ferrand', 'FER', 'pro'], ['Haddad', 'HAD', 'pro']];
-const set = { rivals: 5, laps: 3, grid: 'mid', assists: 'full', quality: 'medium', cam: 'pod', livery: 0, sound: true, ghost: true, best: null, bestSecs: [null, null, null], drivers: null };
+const set = { rivals: 5, laps: 3, grid: 'mid', assists: 'full', quality: 'medium', cam: 'pod', livery: 0, sound: true, ghost: true, radar: 'on', best: null, bestSecs: [null, null, null], drivers: null };
 try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* storage unavailable */ }
 if (!LIVERIES[set.livery]) set.livery = 0;
 if (!set.drivers) set.drivers = FIELD.map(([name, code, p], i) => ({ name, code, seed: i + 11, livery: (i + 1) % LIVERIES.length, skills: { ...PRESETS[p].skills } }));
@@ -24,6 +24,8 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } ca
 const ASSISTS = { full: { tc: 1, abs: 1, stability: 1, steer: 1 }, some: { tc: .6, abs: .7, stability: .4, steer: .4 }, off: { tc: 0, abs: 0, stability: 0, steer: 0 } };
 
 /* ---------- Scene ---------- */
+// Sun glints on mirrors and clearcoat can exceed what the picture format holds, which shows as black specks
+THREE.ShaderChunk.opaque_fragment += '\ngl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 60.0 ) );\n';
 const track = createTrack(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12, 6000);
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); } catch (e) { fail('This browser has 3D graphics (WebGL) turned off, so the game cannot run here.', e); }
 let world, post; const models = [];
@@ -85,6 +87,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyR') start(null); else if (e.code === 'Backspace') { e.preventDefault(); race.recover(); snap = true; }
   else if (e.code === 'KeyC') { const k = Object.keys(CAMS); view = set.cam = k[(k.indexOf(view) + 1) % 4]; store(); snap = true; ui.toast(CAMS[view]); }
   else if (e.code === 'KeyG') { set.ghost = !set.ghost; store(); ui.toast(set.ghost ? 'Ghost on' : 'Ghost off'); }
+  else if (e.code === 'KeyV') { set.radar = set.radar === 'on' ? 'off' : 'on'; store(); ui.toast(set.radar === 'on' ? 'Car radar on' : 'Car radar off'); }
   else if (e.code === 'KeyM') { set.sound = audio.toggle(); store(); ui.toast(set.sound ? 'Sound on' : 'Sound off'); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) inp[MAP[e.code]] = 0; });

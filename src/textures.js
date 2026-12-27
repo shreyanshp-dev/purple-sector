@@ -93,41 +93,43 @@ function canvas(w, h, draw, renderer, o = {}) {
   if (o.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-// Quadrants: top-left broad leaves, top-right needles, bottom-left bark, bottom-right small leaves
+// Quadrants: top-left broad leaves, top-right needles, bottom-left bark, bottom-right small leaves.
+// Drawn on a canvas, then copied on the GPU with leaf colour spread under the transparent parts, so no dark fringes appear at a distance.
 export function foliageAtlas(renderer) {
   const r = rng(11);
-  return canvas(1024, 1024, x => {
-    const leafy = (ox, oy, n, len, wid, hue) => {
-      x.save(); x.beginPath(); x.rect(ox + 6, oy + 6, 500, 500); x.clip();
-      for (let b = 0; b < 9; b++) { x.strokeStyle = '#4a3b28'; x.lineWidth = 3; x.beginPath(); x.moveTo(ox + 256, oy + 256); const a = b / 9 * 6.283 + r(); x.quadraticCurveTo(ox + 256 + Math.cos(a) * 90, oy + 256 + Math.sin(a) * 90, ox + 256 + Math.cos(a + .3) * 200, oy + 256 + Math.sin(a + .3) * 200); x.stroke(); }
-      for (let i = 0; i < n; i++) {
-        const a = r() * 6.283, d = Math.pow(r(), .62) * 226 * (.72 + .28 * Math.sin(a * 5 + ox)), s = .65 + r() * .7;
-        x.save(); x.translate(ox + 256 + Math.cos(a) * d, oy + 256 + Math.sin(a) * d); x.rotate(a + (r() - .5) * 2.2); x.scale(1, .55 + r() * .6);
-        const L = 20 + i / n * 24 + r() * 9; x.fillStyle = `hsl(${hue + r() * 22},${24 + r() * 16}%,${L * .82}%)`;
-        x.beginPath(); x.moveTo(-len * s, 0); x.quadraticCurveTo(0, -wid * s, len * s, 0); x.quadraticCurveTo(0, wid * s, -len * s, 0); x.fill();
-        x.strokeStyle = `hsla(${hue + 5},35%,${L + 12}%,.7)`; x.lineWidth = 1; x.beginPath(); x.moveTo(-len * s, 0); x.lineTo(len * s, 0); x.stroke(); x.restore();
+  const src = canvas(2048, 2048, x => {
+    const spray = (ox, oy, len, wid, hue, twigs, per) => { const cx = ox + 512, cy = oy + 512;
+      x.save(); x.beginPath(); x.rect(ox + 8, oy + 8, 1008, 1008); x.clip(); x.lineCap = 'round';
+      const leaf = (px, py, a, k, L) => { const l = len * k, w = wid * k * (.55 + r() * .5); x.save(); x.translate(px, py); x.rotate(a); x.fillStyle = `hsl(${hue + r() * 20},${22 + r() * 17}%,${L}%)`;
+        x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l * .45, -w, l, 0); x.quadraticCurveTo(l * .45, w, 0, 0); x.fill(); x.fillStyle = `hsla(${hue + 6},28%,${L + 9}%,.5)`; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l * .45, -w, l, 0); x.fill(); x.restore(); };
+      for (let layer = 0; layer < 3; layer++) for (let b = 0; b < twigs; b++) {
+        const a0 = (b + r() * .8) / twigs * 6.283 + layer, R = (170 + r() * 330) * (1 - layer * .05), bend = (r() - .5) * 2, q0 = r() * 150; let px = cx + Math.cos(a0 + 1) * q0, py = cy + Math.sin(a0 + 1) * q0, a = a0; const n = 12, st = R / n;
+        for (let i = 0; i < n; i++) { const qx = px + Math.cos(a) * st, qy = py + Math.sin(a) * st; if (layer < 2) { x.strokeStyle = '#40382a'; x.lineWidth = 5 * (1 - i / n) + 1; x.beginPath(); x.moveTo(px, py); x.lineTo(qx, qy); x.stroke(); }
+          for (let k = 0; k < per; k++) { const sd = k % 2 ? 1 : -1, t = r(), off = r() * r() * 46; leaf(px + (qx - px) * t + Math.cos(a + sd * 1.3) * off, py + (qy - py) * t + Math.sin(a + sd * 1.3) * off, a + sd * (.5 + r() * .9), .7 + r() * .6, 9 + layer * 8 + r() * 17); }
+          px = qx; py = qy; a += bend / n + (r() - .5) * .22; }
       }
       x.restore();
     };
-    leafy(0, 0, 1150, 11.5, 7, 72);
-    leafy(512, 512, 1100, 9.5, 6.5, 64);
-    x.save(); x.beginPath(); x.rect(518, 6, 500, 500); x.clip();
-    const twig = (px, py, a, len, w) => {
-      const ex = px + Math.cos(a) * len, ey = py + Math.sin(a) * len; x.strokeStyle = '#4b3a28'; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
-      for (let i = 0; i < len / 1.5; i++) { const t = i / (len / 1.5), q = a + (i % 2 ? 1 : -1) * (.65 + r() * .5), l = (13 + r() * 9) * (1 - t * .45);
-        x.strokeStyle = `hsl(${78 + r() * 30},${18 + r() * 14}%,${13 + r() * 19}%)`; x.lineWidth = 1.7; const sx = px + (ex - px) * t, sy = py + (ey - py) * t; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(q) * l, sy + Math.sin(q) * l); x.stroke(); }
-    };
-    for (let i = 0; i < 26; i++) { const t = i / 26, sgn = i % 2 ? 1 : -1; twig(526 + t * 430, 256, sgn * (.75 + r() * .3), (1 - t * .75) * 235 * (.75 + r() * .3), 3); }
-    twig(520, 256, 0, 480, 6); x.restore();
-    x.fillStyle = '#4b443b'; x.fillRect(0, 512, 512, 512);
-    for (let i = 0; i < 2600; i++) { const L = 14 + r() * 32; x.fillStyle = `hsla(${28 + r() * 12},${6 + r() * 9}%,${L}%,.55)`; x.fillRect(r() * 505, 516 + r() * 440, 2 + r() * 5, 14 + r() * 60); }
-    x.clearRect(0, 506, 512, 6); x.clearRect(508, 512, 4, 512);
+    spray(0, 0, 34, 12, 72, 9, 3);
+    spray(1024, 1024, 25, 10, 64, 10, 4);
+    // Needles: one hanging bough, stem at the left edge, with drooping side shoots
+    x.save(); x.beginPath(); x.rect(1032, 8, 1008, 1008); x.clip(); x.lineCap = 'round';
+    const shoot = (px, py, a, len, w, L) => { let cx = px, cy = py; const n = Math.max(4, len / 26 | 0), st = len / n; for (let i = 0; i < n; i++) { const t = i / n, ex = cx + Math.cos(a) * st, ey = cy + Math.sin(a) * st; x.strokeStyle = '#463a2b'; x.lineWidth = w * (1 - t * .7); x.beginPath(); x.moveTo(cx, cy); x.lineTo(ex, ey); x.stroke();
+        for (let k = 0; k < st / 2.4; k++) { const u = r(), q = a + (k % 2 ? 1 : -1) * (.45 + r() * .75), l = (17 + r() * 15) * (1 - t * .35); x.strokeStyle = `hsl(${76 + r() * 30},${15 + r() * 15}%,${L + r() * 16}%)`; x.lineWidth = 2.6; const sx = cx + (ex - cx) * u, sy = cy + (ey - cy) * u; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(q) * l, sy + Math.sin(q) * l); x.stroke(); } cx = ex; cy = ey; a += (r() - .5) * .2; } };
+    for (let l = 0; l < 2; l++) for (let i = 0; i < 24; i++) { const t = (i + r()) / 24, sg = i % 2 ? 1 : -1; shoot(1040 + t * 860, 512 + (r() - .5) * 30, sg * (.55 + r() * .65), Math.sin(Math.min(1, t * 2.2 + .25) * 1.57) * (1 - t * .72) * 440 * (.55 + r() * .6), 5, 10 + l * 8); }
+    shoot(1036, 512, 0, 960, 10, 17); x.restore();
+    x.fillStyle = '#4b443b'; x.fillRect(0, 1024, 1024, 1024);
+    for (let i = 0; i < 2600; i++) { const L = 14 + r() * 32; x.fillStyle = `hsla(${28 + r() * 12},${6 + r() * 9}%,${L}%,.55)`; x.fillRect(r() * 1010, 1032 + r() * 880, 4 + r() * 9, 28 + r() * 120); }
+    x.clearRect(0, 1016, 1024, 8); x.clearRect(1016, 1024, 8, 1024);
   }, renderer);
+  src.generateMipmaps = false; src.minFilter = THREE.LinearFilter;
+  const out = bake(renderer, 2048, 2048, 'uniform sampler2D t; void main(){ vec4 c = texture2D(t, vUv); vec3 base = vUv.x > .5 && vUv.y > .5 ? vec3(.052, .062, .03) : vec3(.075, .092, .034); gl_FragColor = vec4(sqrt(mix(base, c.rgb, smoothstep(.2, .8, c.a))), c.a); }', { uniforms: { t: { value: src } } });
+  src.dispose(); return out;
 }
 
 // Invented sponsors. None is meant to be a real company.
-const ADS = [['KORVANE', '#0b1f3a', '#f3f4f1', '800'], ['OSTREL TYRES', '#e9b50b', '#141210', '900'], ['ZEPHYRA AIR', '#f1f0ea', '#0f4c8a', '600'], ['TARN & PELL', '#143d2c', '#e8dfc6', '500'], ['LUMIVOLT', '#101014', '#62e0b8', '800'], ['BRASKO', '#b3161f', '#ffffff', '900'], ['QUILLONNE', '#ececec', '#17171b', '400'], ['VANTRO FUEL', '#d9480f', '#fff6ea', '800'],
-  ['PURPLE SECTOR', '#5a14a0', '#ffffff', '900'], ['MIRREN VALE', '#f3efe6', '#7a1230', '600'], ['NORDELVE', '#123c52', '#f2c14e', '700'], ['HEXAPLY', '#1b1b1f', '#ff5a36', '800'], ['SOLENNE', '#faf7f0', '#c08a1e', '400'], ['DRAYCOTT RAIL', '#2b2f36', '#ffffff', '700'], ['AQUIFOR', '#0a6c8c', '#ffffff', '800'], ['PURPLE SECTOR', '#f4f2f6', '#5a14a0', '900']];
+const ADS = [['KORVANE', '#0b1f3a', '#f3f4f1', '800'], ['OSTREL TYRES', '#e9b50b', '#141210', '900'], ['ZEPHYRA AIR', '#f1f0ea', '#0f4c8a', '600'], ['TARN & PELL', '#143d2c', '#e8dfc6', '500'], ['GLIMMERWICK', '#101014', '#62e0b8', '800'], ['BRASKO', '#b3161f', '#ffffff', '900'], ['QUILLONNE', '#ececec', '#17171b', '400'], ['TOLVERRAN', '#d9480f', '#fff6ea', '800'],
+  ['PURPLE SECTOR', '#5a14a0', '#ffffff', '900'], ['MIRREN VALE', '#f3efe6', '#7a1230', '600'], ['NORDELVE', '#123c52', '#f2c14e', '700'], ['OKKENDRY', '#1b1b1f', '#ff5a36', '800'], ['ISOLDENE', '#faf7f0', '#c08a1e', '400'], ['DRAYCOTT RAIL', '#2b2f36', '#ffffff', '700'], ['HARROWMERE', '#0a6c8c', '#ffffff', '800'], ['PURPLE SECTOR', '#f4f2f6', '#5a14a0', '900']];
 export function adAtlas(renderer) {
   const r = rng(5);
   return canvas(2048, 1024, x => {
@@ -147,23 +149,51 @@ export function adAtlas(renderer) {
 export function boardAtlas(renderer) {
   return canvas(512, 128, x => { ['200', '150', '100', '50'].forEach((t, i) => { x.fillStyle = '#f4f3ee'; x.fillRect(i * 128, 0, 128, 128); x.strokeStyle = '#15151a'; x.lineWidth = 8; x.strokeRect(i * 128 + 6, 6, 116, 116); x.fillStyle = '#15151a'; x.font = '900 58px Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, i * 128 + 64, 68); }); }, renderer);
 }
-// 8 x 4 people, 128 x 256 px each, feet at the bottom of the cell
-export function crowdAtlas(renderer) {
-  const r = rng(23), skin = ['#f0c8a4', '#dba982', '#b97f57', '#8a5a3b', '#5c3a26'], cloth = ['#c9c6be', '#8f2c30', '#27385a', '#23262b', '#b98a35', '#4a2a6e', '#d6d6d6', '#34503f', '#6d757d', '#2c2f35', '#93a7b5', '#3a2f2a', '#54504a', '#1b1c20'], hair = ['#1c1512', '#3b2718', '#7a5632', '#b99a66', '#8b8580'];
-  return canvas(1024, 1024, x => {
-    for (let i = 0; i < 32; i++) {
-      const pick = a => a[r() * a.length | 0], c = pick(cloth), s = pick(skin), lean = (r() - .5) * 10; x.lineCap = 'round';
-      x.save(); x.translate((i % 8) * 128 + 64, (i >> 3) * 256 + 250);
-      x.strokeStyle = pick(['#26303f', '#3b3a38', '#8b7d68']); x.lineWidth = 23; x.beginPath(); x.moveTo(-15, -92); x.lineTo(-19, -10); x.moveTo(15, -92); x.lineTo(19, -10); x.stroke();
-      x.fillStyle = c; x.beginPath(); x.moveTo(-31, -178); x.quadraticCurveTo(lean, -192, 31, -178); x.lineTo(27, -86); x.lineTo(-27, -86); x.fill();
-      const up = r(); x.strokeStyle = c; x.lineWidth = 15; x.beginPath(); x.moveTo(-28, -170); if (up > .82) x.lineTo(-44, -214); else x.lineTo(-36, -122); x.moveTo(28, -170); if (up > .72) x.lineTo(42, -212); else x.lineTo(35, -122); x.stroke();
-      x.strokeStyle = s; x.lineWidth = 11; x.beginPath(); if (up <= .82) { x.moveTo(-36, -122); x.lineTo(-18, -104); } else { x.moveTo(-44, -214); x.lineTo(-42, -226); } if (up <= .72) { x.moveTo(35, -122); x.lineTo(16, -106); } else { x.moveTo(42, -212); x.lineTo(40, -226); } x.stroke();
-      x.fillStyle = s; x.fillRect(lean - 7, -196, 14, 16); x.beginPath(); x.ellipse(lean, -211, 15, 19, 0, 0, 7); x.fill(); x.fillStyle = r() < .42 ? pick(cloth) : pick(hair); x.beginPath(); x.ellipse(lean, -218, 16.5, 15, 0, 3.14, 6.283); x.fill(); if (r() < .3) x.fillRect(lean - 19, -220, 38, 5);
-      const sh = x.createLinearGradient(-44, 0, 44, 0); sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.4)'); x.globalCompositeOperation = 'source-atop'; x.fillStyle = sh; x.fillRect(-50, -236, 100, 230);
-      x.restore();
-    }
-  }, renderer);
+// 8 x 4 people, each 1.2 x 2.4 m, feet at the bottom of the cell. Little 3D figures are posed and drawn once.
+// Cells come in pairs (2k, 2k + 1): the same person with the arms moved. 0-19 sit, 20-31 stand.
+// normal: x, y, shade, coverage (z follows, since every surface faces the viewer). mask: r top, g skin, b trousers, none of them hair.
+export function peopleAtlas(renderer) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), TOP = [1, 0, 0], SKIN = [0, 1, 0], LEG = [0, 0, 1], HAIR = [0, 0, 0];
+  function figure(seed, sit, arms) {
+    const r = rng(seed * 77 + 5), pos = [], nor = [], col = [], X = V(), Y = V(), D = V();
+    const part = (a, b, ra, rb, c, flat = 1) => { D.copy(b).sub(a); const len = D.length() || .001; D.normalize(); X.set(D.y, -D.x, .001).normalize(); if (Math.abs(D.y) > .7) X.set(1, 0, 0).addScaledVector(D, -D.x).normalize(); Y.crossVectors(D, X); const rows = [[-.9, .35], [-.5, .85], [0, 1], [1, 1], [1.5, .85], [1.9, .35]], S = 10, g = [];
+      for (const [t, k] of rows) { const u = Math.min(1, Math.max(0, t)), R = ra + (rb - ra) * u, off = t < 0 ? t * ra : t > 1 ? len + (t - 1) * rb : len * t, line = []; for (let i = 0; i <= S; i++) { const an = i / S * 6.2832, n = X.clone().multiplyScalar(Math.cos(an)).addScaledVector(Y, Math.sin(an) * flat), p = a.clone().addScaledVector(D, off).addScaledVector(n, R * k); line.push([p, n.clone().multiplyScalar(k).addScaledVector(D, t < 0 ? -(1 - k * .8) : t > 1 ? 1 - k * .8 : 0).normalize()]); } g.push(line); }
+      for (let q = 0; q < rows.length - 1; q++) for (let i = 0; i < S; i++) for (const [m, n] of [[q, i], [q, i + 1], [q + 1, i + 1], [q, i], [q + 1, i + 1], [q + 1, i]]) { const [p, w] = g[m][n]; pos.push(p.x, p.y, p.z); nor.push(w.x, w.y, w.z); col.push(...c); } };
+    const f = .94 + r() * .12, wide = .9 + r() * .35, hip = sit ? .47 : .92, lean = sit ? r() * .28 - .04 : (r() - .5) * .08, tw = (r() - .5) * .12, neck = V(tw * .4, hip + .54, lean), sh = .2 * wide, skirt = r() < .3;
+    for (const e of [-1, 1]) { const h = V(e * .1, hip, 0), sp = .08 + r() * .1; if (sit) { const k = V(e * (.1 + sp * .7), .5, .42), a = V(e * (.09 + sp * .5), .08, .36 + r() * .1); part(h, k, .095 * wide, .075, LEG); part(k, a, .07, .05, skirt ? SKIN : LEG); part(a, V(a.x, .05, a.z + .14), .05, .045, HAIR); } else { const k = V(e * (.09 + sp * .3), .5, .02 + r() * .05), a = V(e * (.09 + sp * .5), .09, -.02); part(h, k, .1 * wide, .07, LEG); part(k, a, .065, .048, skirt ? SKIN : LEG); part(a, V(a.x, .05, a.z + .15), .05, .045, HAIR); } }
+    part(V(0, hip + .04, 0), V(0, hip + .24, lean * .4), .15 * wide, .15 * wide, TOP, .75); part(V(0, hip + .24, lean * .4), V(0, hip + .43, lean * .9), .165 * wide, .15 * wide, TOP, .7); part(V(-sh * .75, hip + .49, lean), V(sh * .75, hip + .49, lean), .075, .075, TOP);
+    const mode = r() * 6 | 0; for (const e of [-1, 1]) { const s = V(e * sh, hip + .49, lean); let el, ha; const up = arms && mode < 5;
+      if (up && mode === 0) { el = V(e * (sh + .12), hip + .74, lean + .05); ha = V(e * (sh + .03), hip + 1.02, lean + .06); }                    // cheer
+      else if (mode === 1) { el = V(e * (sh + .08), hip + .3, lean + .16); ha = V(e * (arms ? .035 : .12), hip + .42, lean + .33); }                // clap
+      else if (mode === 2 && e > 0) { el = V(e * (sh + .06), hip + .36, lean + .2); ha = V(e * .08, hip + (arms ? .66 : .5), lean + .32); }          // phone
+      else if (up && mode === 3 && e > 0) { el = V(e * (sh + .16), hip + .68, lean + .03); ha = V(e * (sh + .2), hip + .95, lean + .08); }           // wave
+      else if (sit) { el = V(e * (sh + .07), hip + .24, lean + .1); ha = V(e * (.1 + (arms ? .05 : 0)), hip + .1, lean + .32); }
+      else if (mode === 4) { el = V(e * (sh + .1), hip + .22, lean + .06); ha = V(-e * (.06), hip + (arms ? .3 : .26), lean + .2); }                 // folded
+      else { el = V(e * (sh + .07), hip + .2, lean - .02); ha = V(e * (sh + .06), hip - .04, lean + .08); }
+      const bare = r() < .6; part(s, el, .057, .048, TOP); part(el, ha, .043, .034, bare ? SKIN : TOP); part(ha, ha.clone().add(V(0, .03, .03)), .042, .035, SKIN); if (mode === 2 && e > 0) part(ha.clone().add(V(-.02, .05, .04)), ha.clone().add(V(-.02, .13, .04)), .03, .03, HAIR); }
+    const hd = V(neck.x + (r() - .5) * .05, neck.y + .17, neck.z + .02); part(neck.clone().add(V(0, -.02, 0)), hd, .05, .05, SKIN); part(hd.clone().add(V(0, -.045, .012)), hd.clone().add(V(0, .045, 0)), .078, .09, SKIN);
+    const hat = r(); if (hat < .34) { part(hd.clone().add(V(0, .065, -.005)), hd.clone().add(V(0, .08, -.005)), .1, .088, TOP); part(hd.clone().add(V(-.04, .06, .1)), hd.clone().add(V(.04, .06, .1)), .035, .035, TOP); } else { part(hd.clone().add(V(0, .035, -.028)), hd.clone().add(V(0, .078, .012)), .1, .094, HAIR); for (const e of [-1, 1]) part(hd.clone().add(V(e * .07, .05, .01)), hd.clone().add(V(e * .072, hat > .5 ? -.05 : .01, -.005)), .034, .03, HAIR); if (hat > .66) part(hd.clone().add(V(0, .02, -.05)), hd.clone().add(V(0, -.17, -.06)), .09, .07, HAIR); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.scale(f, f, f); g.rotateY((r() - .5) * (sit ? .8 : 1.7)); return g;
+  }
+  const scene = new THREE.Scene(), cells = []; for (let i = 0; i < 32; i++) { const m = new THREE.Mesh(figure(i >> 1, i < 20, i % 2)); m.position.set((i % 8) * 1.2 + .6, (3 - (i >> 3)) * 2.4 + .02, 0); m.frustumCulled = false; scene.add(m); cells.push(m); }
+  const ortho = new THREE.OrthographicCamera(0, 9.6, 9.6, 0, -5, 5), out = [0, 1].map(mode => { const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, vertexShader: 'attribute vec3 color; varying vec3 n, c, p; void main(){ n = normal; c = color; p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 n, c, p; void main(){ gl_FragColor = vec4(${mode ? 'c' : 'normalize(n).xy * .5 + .5, mix(.45, 1., smoothstep(-.12, .3, p.z)) * mix(.55, 1., smoothstep(0., .8, p.y))'}, 1.); }` }); cells.forEach(m => m.material = mat); const t = snapshot(renderer, scene, ortho, 1024, 1024); mat.dispose(); return t; });
+  cells.forEach(m => m.geometry.dispose()); return { normal: out[0], mask: out[1] };
+}
+// Draw a scene with 4x antialiasing, then keep only a plain mip-mapped copy with colours spread past the outline
+function snapshot(renderer, scene, camera, w, h) {
+  const ms = new THREE.WebGLRenderTarget(w, h, { samples: 4, generateMipmaps: false, minFilter: THREE.LinearFilter }), old = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()).clone(), ca = renderer.getClearAlpha(), ac = renderer.autoClear, su = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; renderer.setClearColor(0, 0); renderer.setRenderTarget(ms); renderer.clear(); renderer.render(scene, camera);
+  renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = su;
+  const t = bake(renderer, w, h, `uniform sampler2D t; void main(){ vec2 px = 1. / vec2(textureSize(t, 0)); vec4 a = texture2D(t, vUv), c = a;
+    if (a.a < .99) { vec4 s = a; for (int i = 0; i < 12; i++) { float g = float(i) * 2.399, q = 1.2 + float(i) * .55; vec4 b = texture2D(t, vUv + vec2(cos(g), sin(g)) * q * px); s += vec4(b.rgb, b.a); } c = vec4(s.a > .001 ? s.rgb / s.a : vec3(.5, .55, .5), a.a); }
+    gl_FragColor = c; }`, { uniforms: { t: { value: ms.texture } } });
+  ms.dispose(); return t;
 }
 export function fenceTexture(renderer) {
   return canvas(256, 256, x => { x.clearRect(0, 0, 256, 256); x.strokeStyle = 'rgba(150,152,150,.95)'; x.lineWidth = 3.2; for (let i = -4; i < 9; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64 + 256, 256); x.moveTo(i * 64, 256); x.lineTo(i * 64 + 256, 0); x.stroke(); } }, renderer, { repeat: true });
+}
+// Garage numbers 1 to 60, white on dark
+export function numberAtlas(renderer) {
+  return canvas(512, 512, x => { x.fillStyle = '#17181b'; x.fillRect(0, 0, 512, 512); x.fillStyle = '#f2f1ec'; x.font = '800 42px Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < 64; i++) x.fillText(i + 1, (i % 8) * 64 + 32, (i >> 3) * 64 + 35); }, renderer);
 }

@@ -58,8 +58,8 @@ void main(){ vec2 u = (vUv - .5) * uZoom + .5 + uShake, c0 = (u - .5) * uAsp; fl
     float l = length(d); c += vis * w * (.07 * exp(-l * 3.4) + .35 * exp(-l * 14.)); c += vis * vec3(1., .62, .3) * .16 * exp(-abs(d.y) * 130.) * exp(-abs(d.x) * 2.3);
     vec2 ax = -(uSun - .5); for (int i = 0; i < 4; i++) { float k = float(i); vec2 g = (u - .5 - ax * (.45 + k * .42)) * uAsp; float R = .028 + .024 * mod(k * 1.7, 2.3); float e = smoothstep(R, R * .82, length(g)) * (.35 + .65 * smoothstep(R * .4, R, length(g))); c += vis * e * mix(vec3(.9, .5, .22), vec3(.25, .45, .4), fract(k * .37)) * .022; } }
   c *= uExp * (1. - .42 * smoothstep(.25, 1.25, r2));
-  // Grade: cool, slightly lifted shadows against warm highlights
-  float L = lum(c); c *= mix(vec3(.96, 1.0, 1.06), vec3(1.04, 1., .94), smoothstep(.015, .55, L)); c = mix(vec3(L), c, 1.1);
+  // Grade: neutral shadows against warm highlights
+  float L = lum(c); c *= mix(vec3(1.01, 1., .985), vec3(1.04, 1., .94), smoothstep(.015, .55, L)); c = mix(vec3(L), c, 1.1);
   vec3 v = agx(c); float g = lum(v); v = mix(vec3(g), pow(max(v, 0.), vec3(1.32)) * 1.09, 1.22); v = agxOut(v);
   float n = hash(floor(gl_FragCoord.xy) + fract(uTime * 7.13) * 977.) + hash(floor(gl_FragCoord.xy) + 31. + fract(uTime * 5.71) * 613.) - 1.; v += n * uGrain * (1. - .7 * lum(v)); gl_FragColor = vec4(v, 1.); }`,
     { tC: T(), tB: T(), tR: T(), tD: T(), uSun: V2(), uAsp: V2(), uShake: V2(), uRes: V2(), uSunOn: { value: 0 }, uExp: { value: 1 }, uTime: { value: 0 }, uGrain: { value: .022 }, uRays: { value: 0 }, uZoom: { value: 1 }, uSpeed: { value: 0 } });

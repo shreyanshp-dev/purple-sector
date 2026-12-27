@@ -1,5 +1,6 @@
 // Menus, Skill Lab and on-screen race readouts.
 import { SKILLS, PRESETS } from './ai.js';
+import { nearby, RANGE } from './radar.js';
 const $ = id => document.getElementById(id);
 export const fmt = t => { if (t == null) return '-'; const ms = Math.round(t * 1000); return Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.' + String(ms % 1000).padStart(3, '0'); };
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) { if (k.startsWith('aria') || k === 'for') e.setAttribute(k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), props[k]); else e[k] = props[k]; } e.append(...kids.filter(k => k != null)); return e; };
@@ -22,10 +23,10 @@ export function createUI({ set, store, liveries, track, act }) {
       el('h2', { textContent: 'Race setup' }), el('div', { className: 'fields' },
         choose('Rivals', 'rivals', [1, 3, 5, 7, 9].map(n => [n, String(n)])), choose('Laps', 'laps', [1, 3, 5, 10].map(n => [n, String(n)])),
         choose('Start from', 'grid', [['back', 'Back of the grid'], ['mid', 'Middle'], ['pole', 'Pole']]), choose('Driving help', 'assists', [['full', 'Full'], ['some', 'Some'], ['off', 'Off (real)']]),
-        choose('Graphics', 'quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]), choose('Camera', 'cam', [['pod', 'TV pod'], ['nose', 'Nose'], ['chase', 'Chase'], ['tv', 'Trackside']])),
+        choose('Graphics', 'quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]), choose('Camera', 'cam', [['pod', 'TV pod'], ['nose', 'Nose'], ['chase', 'Chase'], ['tv', 'Trackside']]), choose('Car radar', 'radar', [['on', 'On'], ['off', 'Off']])),
       el('h2', { textContent: 'Your car' }), sw, el('h2', { textContent: 'Controls' }), keys());
   }
-  const keys = () => { const d = el('dl'); [['W / Up', 'Throttle'], ['S / Down', 'Brake, then reverse'], ['A D / Left Right', 'Steer'], ['C', 'Change camera'], ['R', 'Restart'], ['Backspace', 'Put car back on track'], ['G', 'Ghost on or off'], ['M', 'Sound on or off'], ['Esc', 'Pause']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b }))); return d; };
+  const keys = () => { const d = el('dl'); [['W / Up', 'Throttle'], ['S / Down', 'Brake, then reverse'], ['A D / Left Right', 'Steer'], ['C', 'Change camera'], ['R', 'Restart'], ['Backspace', 'Put car back on track'], ['V', 'Car radar on or off'], ['G', 'Ghost on or off'], ['M', 'Sound on or off'], ['Esc', 'Pause']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b }))); return d; };
 
   function paused() { show(false, el('h1', { textContent: 'Paused' }), el('button', { className: 'main', textContent: 'Resume', onclick: act.resume }), el('button', { className: 'alt', textContent: 'Restart', onclick: () => act.start(null) }), el('button', { className: 'alt', textContent: 'Skill Lab', onclick: () => lab(paused) }), el('button', { className: 'alt', textContent: 'Main menu', onclick: act.quit }), el('h2', { textContent: 'Controls' }), keys()); }
 
@@ -69,10 +70,41 @@ export function createUI({ set, store, liveries, track, act }) {
   const rows = []; let toastT = 0, secState = [], slow = 0;
   const text = (e, t) => { if (e.textContent !== String(t)) e.textContent = t; };
   function toast(t, c = '') { const e = $('toast'); e.textContent = t; e.className = 'h ' + c; e.hidden = false; toastT = 2.6; }
-  function begin(race) { secState = [['S1', ''], ['S2', ''], ['S3', '']]; $('tower').replaceChildren(); rows.length = 0; if (race.mode === 'race') race.runs.forEach(() => { const li = el('li', {}, el('span'), el('i'), el('span'), el('span')); rows.push(li); $('tower').append(li); }); $('tower').hidden = race.mode !== 'race'; $('toast').hidden = true; lights(0, true); }
+  function begin(race) { seen = 0; $('radar').hidden = true; secState = [['S1', ''], ['S2', ''], ['S3', '']]; $('tower').replaceChildren(); rows.length = 0; if (race.mode === 'race') race.runs.forEach(() => { const li = el('li', {}, el('span'), el('i'), el('span'), el('span')); rows.push(li); $('tower').append(li); }); $('tower').hidden = race.mode !== 'race'; $('toast').hidden = true; lights(0, true); }
   function lights(n, on) { $('lights').hidden = !on; lamps.forEach((l, i) => l.className = i < n ? 'on' : ''); }
   function sector(i, dur, state) { if (i === 0) secState = [['S1', ''], ['S2', ''], ['S3', '']]; secState[i] = [dur.toFixed(3), state]; }
+  /* Radar: a circle seen from above, your car in the middle. Fades in when someone is close;
+     the rim glows towards anyone near enough to hit. */
+  const rc = $('radar').getContext('2d'), RD = 480, RC = RD / 2, RR = RC - 14, RS = RR / 13, TINT = ['255,255,255', '255,206,46', '255,52,64']; let seen = 0;
+  const shape = (x, y, turn, col, a) => {
+    rc.save(); rc.translate(x, y); rc.rotate(turn); rc.scale(RS, RS); rc.globalAlpha = a;
+    rc.fillStyle = '#0d0a10'; for (const [wx, wy, w, h] of [[-.98, -2.15, .34, .78], [.64, -2.15, .34, .78], [-1, 1.4, .42, .8], [.58, 1.4, .42, .8]]) { rc.beginPath(); rc.roundRect(wx, wy, w, h, .1); rc.fill(); }
+    rc.fillStyle = col; rc.beginPath(); rc.moveTo(-.16, -2.6); rc.lineTo(.16, -2.6); rc.lineTo(.34, -.8); rc.quadraticCurveTo(.78, -.5, .74, .3); rc.lineTo(.4, 1.7); rc.lineTo(.2, 2.5); rc.lineTo(-.2, 2.5); rc.lineTo(-.4, 1.7); rc.lineTo(-.74, .3); rc.quadraticCurveTo(-.78, -.5, -.34, -.8); rc.closePath(); rc.fill();
+    rc.beginPath(); rc.roundRect(-.97, -2.82, 1.94, .4, .12); rc.fill(); rc.beginPath(); rc.roundRect(-.8, 2.35, 1.6, .42, .1); rc.fill();
+    rc.fillStyle = 'rgba(13,10,16,.75)'; rc.beginPath(); rc.ellipse(0, -.1, .22, .5, 0, 0, 7); rc.fill(); rc.restore();
+  };
+  function radar(race, dt) {
+    const list = set.radar === 'on' && race.mode === 'race' && race.phase === 'green' ? nearby(race.me.car, race.cars) : [];
+    seen += ((list.length ? 1 : 0) - seen) * Math.min(1, dt * 7); $('radar').hidden = seen < .02; if (seen < .02) return;
+    $('radar').style.opacity = seen; rc.clearRect(0, 0, RD, RD);
+    const disc = rc.createRadialGradient(RC, RC, RR * .2, RC, RC, RR); disc.addColorStop(0, 'rgba(18,13,23,.5)'); disc.addColorStop(1, 'rgba(18,13,23,.8)');
+    rc.fillStyle = disc; rc.beginPath(); rc.arc(RC, RC, RR, 0, 7); rc.fill();
+    rc.strokeStyle = 'rgba(255,255,255,.14)'; rc.lineWidth = 2; for (const k of [.36, .68]) { rc.beginPath(); rc.arc(RC, RC, RR * k, 0, 7); rc.stroke(); }
+    rc.strokeStyle = 'rgba(255,255,255,.55)'; rc.lineWidth = 3; rc.beginPath(); rc.arc(RC, RC, RR, 0, 7); rc.stroke();
+    rc.save(); rc.beginPath(); rc.arc(RC, RC, RR - 2, 0, 7); rc.clip();
+    for (const n of list) {                                  // glow on the side they are on
+      if (!n.level) continue; const x = RC + n.right * RS, y = RC - n.ahead * RS, r = RS * (n.level === 2 ? 5.5 : 4.2), g = rc.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(${TINT[n.level]},.5)`); g.addColorStop(1, `rgba(${TINT[n.level]},0)`); rc.fillStyle = g; rc.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    for (const n of list) shape(RC + n.right * RS, RC - n.ahead * RS, n.turn, `rgb(${TINT[n.level]})`, n.level ? 1 : Math.max(.45, 1 - n.gap / RANGE));
+    shape(RC, RC, 0, '#b45cff', 1); rc.restore();
+    rc.lineCap = 'round'; for (const n of list) {
+      if (!n.level) continue; const at = Math.atan2(-n.ahead, n.right), w = n.side ? .62 : .34;
+      rc.strokeStyle = `rgba(${TINT[n.level]},${n.level === 2 ? 1 : .9})`; rc.lineWidth = n.level === 2 ? 15 : 9; rc.beginPath(); rc.arc(RC, RC, RR, at - w, at + w); rc.stroke();
+    }
+  }
   function hud(race, dt, spec, ghost) {
+    radar(race, dt);
     if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
     const r = race.me, c = r.car; text($('now'), fmt(race.lapTime())); $('now').className = 'now' + (r.valid || r.next === 0 ? '' : ' bad'); text($('speed'), Math.round(Math.abs(c.speed) * 3.6)); text($('gear'), c.gear < 0 ? 'R' : c.gear || 'N');
     const n = Math.round(Math.max(0, (c.rpm / spec.MAX_RPM - .55) / .45) * 15); revs.forEach((e, i) => e.style.background = i < n ? (i < 5 ? '#35d07f' : i < 10 ? '#ff4b55' : '#b45cff') : '');
