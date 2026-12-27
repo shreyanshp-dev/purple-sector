@@ -73,7 +73,7 @@ export function createUI({ set, store, liveries, track, act }) {
   function begin(race) { seen = 0; $('radar').hidden = true; secState = [['S1', ''], ['S2', ''], ['S3', '']]; $('tower').replaceChildren(); rows.length = 0; if (race.mode === 'race') race.runs.forEach(() => { const li = el('li', {}, el('span'), el('i'), el('span'), el('span')); rows.push(li); $('tower').append(li); }); $('tower').hidden = race.mode !== 'race'; $('toast').hidden = true; lights(0, true); }
   function lights(n, on) { $('lights').hidden = !on; lamps.forEach((l, i) => l.className = i < n ? 'on' : ''); }
   function sector(i, dur, state) { if (i === 0) secState = [['S1', ''], ['S2', ''], ['S3', '']]; secState[i] = [dur.toFixed(3), state]; }
-  /* Radar: a circle seen from above, your car in the middle. Fades in when someone is close;
+  /* Radar: a circle seen from above, your car in the middle. On for the whole race, brighter when someone is close;
      the rim glows towards anyone near enough to hit. */
   const rc = $('radar').getContext('2d'), RD = 480, RC = RD / 2, RR = RC - 14, RS = RR / 13, TINT = ['255,255,255', '255,206,46', '255,52,64']; let seen = 0;
   const shape = (x, y, turn, col, a) => {
@@ -84,8 +84,8 @@ export function createUI({ set, store, liveries, track, act }) {
     rc.fillStyle = 'rgba(13,10,16,.75)'; rc.beginPath(); rc.ellipse(0, -.1, .22, .5, 0, 0, 7); rc.fill(); rc.restore();
   };
   function radar(race, dt) {
-    const list = set.radar === 'on' && race.mode === 'race' && race.phase === 'green' ? nearby(race.me.car, race.cars) : [];
-    seen += ((list.length ? 1 : 0) - seen) * Math.min(1, dt * 7); $('radar').hidden = seen < .02; if (seen < .02) return;
+    const on = set.radar === 'on' && race.mode === 'race', list = on ? nearby(race.me.car, race.cars) : [];
+    seen += ((list.length ? 1 : on ? .6 : 0) - seen) * Math.min(1, dt * 7); $('radar').hidden = seen < .02; if (seen < .02) return;
     $('radar').style.opacity = seen; rc.clearRect(0, 0, RD, RD);
     const disc = rc.createRadialGradient(RC, RC, RR * .2, RC, RC, RR); disc.addColorStop(0, 'rgba(18,13,23,.5)'); disc.addColorStop(1, 'rgba(18,13,23,.8)');
     rc.fillStyle = disc; rc.beginPath(); rc.arc(RC, RC, RR, 0, 7); rc.fill();
