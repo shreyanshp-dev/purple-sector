@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live build</title>
+<style>
+*{box-sizing:border-box;min-width:0}html,body{height:100%}body{margin:0;display:grid;grid-template-rows:auto 1fr auto;background:#fff;color:#1d1524;font:16px/1.4 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 16px}h1{font-size:22px;margin:0 auto 0 0}
+button{font:inherit;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#e9e5ee;color:#1d1524;cursor:pointer}button[aria-pressed=true]{background:#8a1fe0;color:#fff}button:focus-visible{outline:3px solid #1d1524}
+main{position:relative;background:#1d1524}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}#wait{position:absolute;inset:0;display:grid;place-content:center;color:#fff;text-align:center;padding:20px}
+[hidden]{display:none!important}ul{list-style:none;margin:0;padding:10px 16px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 20px;max-height:34vh;overflow:auto}li{display:flex;justify-content:space-between;gap:10px}li span{color:#5f5668}.new b{color:#8a1fe0}
+</style></head><body>
+<header><h1>Live build</h1><div><button data-v="car">Car</button> <button data-v="world">Track</button></div></header>
+<main><iframe id="f" title="Live preview" hidden></iframe><div id="wait">Nothing to see here yet. It appears as soon as the first version is saved.</div></main>
+<ul id="files"></ul>
+<script>
+{
+const FILES=[['src/track.js','Circuit shape'],['src/race.js','Race rules'],['src/audio.js','Engine sound'],['src/ui-lab-worker.js','Skill Lab test laps'],['src/physics.js','Car physics'],['src/ai.js','AI drivers'],['src/world.js','Track and scenery'],['src/textures.js','Surfaces'],['src/post.js','Cinematic look'],['src/carmodel.js','Car model'],['src/main.js','Joining it together']];
+const VIEWS={car:['test/car.html','src/carmodel.js'],world:['test/world.html','src/world.js','src/textures.js','src/post.js']};
+const $=i=>document.getElementById(i);let view='car',shown='',seen='',since=0;
+const head=async p=>{try{const r=await fetch(p,{method:'HEAD',cache:'no-store'});return r.ok?{t:Date.parse(r.headers.get('last-modified')),n:+r.headers.get('content-length')}:null}catch(e){return null}};
+const ago=t=>{const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'};
+async function tick(){
+  const info=await Promise.all(FILES.map(f=>head(f[0])));
+  $('files').replaceChildren(...FILES.map((f,i)=>{const l=document.createElement('li'),b=document.createElement('b'),s=document.createElement('span');b.textContent=f[1];s.textContent=info[i]?Math.round(info[i].n/1024)+' KB, '+ago(info[i].t):'not started';if(info[i]&&Date.now()-info[i].t<60000)l.className='new';l.append(b,s);return l}));
+  const v=await Promise.all(VIEWS[view].map(head)),ready=v.every(Boolean);$('f').hidden=!ready;$('wait').hidden=ready;
+  if(ready){const sig=view+v.map(x=>x.t).join();if(sig!==seen){seen=sig;since=Date.now()}if(sig!==shown&&(shown.indexOf(view)!==0||Date.now()-since>5000)){shown=sig;$('f').src=VIEWS[view][0]+'?t='+Date.now()}}
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{view=b.dataset.v;mark();tick()});
+const mark=()=>document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
+mark();tick();setInterval(tick,3000);
+}
+</script></body></html>

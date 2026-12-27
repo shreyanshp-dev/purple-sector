@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>World test</title>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden}canvas{display:block;width:100%;height:100%}#i{position:fixed;left:8px;top:8px;color:#fff;font:13px/1.4 monospace;text-shadow:0 1px 2px #000;white-space:pre;pointer-events:none}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
+<body><canvas id="c"></canvas><div id="i">Building the circuit...</div>
+<script type="module">
+// ?s=metres&d=offset&q=low|medium|high&v=speed(m/s)&y=height&yaw=deg&pitch=deg&lights=0..5&info=0&blur=0&car=1 (car or chrome stand-in, chase view)
+import * as THREE from 'three';
+import { createTrack } from '../src/track.js';
+import { createWorld } from '../src/world.js';
+import { createPost } from '../src/post.js';
+const U = new URLSearchParams(location.search), num = (k, d) => U.has(k) ? +U.get(k) : d, info = document.getElementById('i');
+if (num('info', 1) === 0) info.hidden = true;
+const canvas = document.getElementById('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const track = createTrack(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(num('fov', 68), 1, .1, 5000);
+const t0 = performance.now(), world = createWorld({ scene, renderer, track, quality: U.get('q') || 'medium' }), post = createPost({ renderer, scene, camera, world, quality: U.get('q') || 'medium' });
+world.setLights(num('lights', 5)); post.enabledBlur = num('blur', 1) === 1;
+const G = window.G = { THREE, renderer, scene, camera, world, post, track, s: num('s', 4740), d: num('d', 0), v: num('v', 62), y: num('y', 1.4), yaw: num('yaw', 0), pitch: num('pitch', -3), pause: false, size: null, build: performance.now() - t0 };
+let car = null;
+if (num('car', 0)) { car = new THREE.Group(); try { const m = await import('../src/carmodel.js'); G.model = m.createCarModel({ envMap: world.envMap, livery: m.LIVERIES[0], quality: 'medium' }); car.add(G.model.group); } catch (e) { console.info('stand-in car: ' + e.message);
+  [[0, .35, 0, 1.4, .5, 5, .1, .2], [0, .9, -1, .5, .4, 1, 1, .15]].forEach(([x, y, z, a, b, c, m, r]) => { const o = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), new THREE.MeshPhysicalMaterial({ color: '#5a14a0', metalness: m, roughness: r, clearcoat: 1 })); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; car.add(o); }); }
+  scene.add(car); G.car = car; }
+function size() { const [w, h] = G.size || [innerWidth, innerHeight], pr = G.size ? 1 : Math.min(devicePixelRatio, 1.5); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post.setSize(w, h, pr); }
+G.resize = (w, h) => { G.size = w ? [w, h] : null; size(); };
+addEventListener('resize', size); size();
+G.step = dt => { G.s += G.v * dt; const p = track.place(G.s, G.d), q = track.place(G.s + 12, G.d), h = Math.atan2(q.x - p.x, q.z - p.z), a = h - G.yaw * Math.PI / 180, slope = (q.y - p.y) / 12;
+  camera.position.set(p.x, p.y + G.y, p.z); camera.lookAt(p.x + Math.sin(a), p.y + G.y + slope * Math.cos(a - h) + Math.tan(G.pitch * Math.PI / 180), p.z + Math.cos(a));
+  if (car) { const e = track.place(G.s + (G.ahead ?? 7), G.d), f = track.place(G.s + (G.ahead ?? 7) + 2, G.d), hh = Math.atan2(f.x - e.x, f.z - e.z); car.position.set(e.x, e.y, e.z); car.rotation.set(-Math.atan2(f.y - e.y, 2), hh, 0, 'YXZ'); world.update(dt, camera, { x: e.x, y: e.y, z: e.z, h: hh, speed: G.v }); post.render(dt, { speed: G.v, shake: 0 }); return; }
+  world.update(dt, camera, { x: p.x, y: p.y, z: p.z, h, speed: G.v }); post.render(dt, { speed: G.v, shake: 0 }); };
+// Mean GPU+CPU time per frame, forced to finish with readPixels
+G.time = (n = 40, w = 1920, h = 1080) => { const old = G.size, gl = renderer.getContext(), b = new Uint8Array(4); G.pause = true; G.resize(w, h); for (let i = 0; i < 4; i++) G.step(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); const t = performance.now(); let cpu = 0; for (let i = 0; i < n; i++) { const c = performance.now(); G.step(1 / 60); cpu += performance.now() - c; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); } const r = (performance.now() - t) / n; G.size = old; size(); G.pause = false; return { frame: +r.toFixed(2), cpu: +(cpu / n).toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
+// GPU time alone, from timer queries (median of n frames)
+G.gpu = async (n = 30, w = 1920, h = 1080) => { const gl = renderer.getContext(), x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!x) return 'no timer'; const old = G.size; G.pause = true; G.resize(w, h); const qs = []; for (let i = 0; i < n + 5; i++) { const q = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, q); G.step(1 / 60); gl.endQuery(x.TIME_ELAPSED_EXT); qs.push(q); gl.flush(); await new Promise(r => setTimeout(r, 12)); } await new Promise(r => setTimeout(r, 200)); for (let k = 0; k < 40 && !gl.getQueryParameter(qs[qs.length - 1], gl.QUERY_RESULT_AVAILABLE); k++) await new Promise(r => setTimeout(r, 50)); const t = qs.slice(5).filter(q => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)).map(q => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).sort((a, b) => a - b); G.size = old; size(); return { median: +(t[t.length >> 1] || 0).toFixed(2), min: +(t[0] || 0).toFixed(2), n: t.length, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
+G.go = (s, o = {}) => { Object.assign(G, { v: 62, yaw: 0, pitch: -3, y: 1.4, d: 0 }, o, { s }); post.cut(); G.pause = false; for (let i = 0; i < 3; i++) G.step(1 / 60); G.pause = true; return 1; };
+let last = performance.now(), fr = 0, ft = last;
+renderer.setAnimationLoop(t => { const dt = Math.min(.05, Math.max(.001, (t - last) / 1000)); last = t; if (G.pause) return; G.step(dt); if (++fr % 30 === 0) { info.textContent = `s ${(G.s % track.LEN).toFixed(0)} m   ${(30000 / (t - ft)).toFixed(0)} fps   ${renderer.info.render.calls} calls   ${(renderer.info.render.triangles / 1e6).toFixed(2)} M tris   build ${G.build.toFixed(0)} ms`; ft = t; } });
+</script></body></html>

@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>Car model test</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#222;font:13px system-ui;color:#fff}#ui{position:fixed;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:4px;max-width:96%}#ui a{color:#fff;background:#0008;padding:3px 8px;text-decoration:none;border-radius:3px}#info{position:fixed;left:8px;bottom:8px;background:#0008;padding:4px 8px}</style>
+<div id="ui"></div><div id="info"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+// ?view=pod|nose|chase|tv|front34|rear34|side|top|cockpit|wing|wheel|frontlow|rearlow|helmet|face|grid|rivals &livery=0..11 &speed=km/h &steer=-1..1 &brake=0..1 &ghost=1 &rain=1 &pair=1 &quality=low|medium|high &ui=0
+import * as THREE from 'three';
+import { createCarModel, LIVERIES, getStats } from '../src/carmodel.js';
+const P = new URLSearchParams(location.search), num = (k, d) => P.has(k) ? +P.get(k) : d, view = P.get('view') || 'pod', $ = i => document.getElementById(i);
+const R = new THREE.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .95; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(R.domElement);
+const S = new THREE.Scene(), sunDir = new THREE.Vector3(-.55, .75, -.3).normalize();
+const skyMat = k => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { s: { value: sunDir }, env: { value: k } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `varying vec3 d;uniform vec3 s;uniform float env;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+  void main(){vec3 v=normalize(d);vec3 c=mix(vec3(.72,.8,.88),vec3(.13,.3,.62),pow(max(v.y,0.),.55));float k=0.;if(v.y>.02){vec2 p=v.xz/v.y*1.3;k=smoothstep(.5,.85,n(p)*.55+n(p*2.3)*.28+n(p*5.)*.17)*smoothstep(.02,.2,v.y);}c=mix(c,vec3(1.),k*.8);
+  float a=max(dot(v,s),0.);c+=vec3(1.,.85,.6)*(pow(a,900.)*mix(6.,22.,env)+pow(a,12.)*.18);if(v.y<0.)c=mix(vec3(.4,.41,.4),vec3(.105,.105,.11),smoothstep(0.,-.12,v.y));gl_FragColor=vec4(c,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  }` });
+S.add(new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), skyMat(0)));
+const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(40, 48, 32), skyMat(1))); const env = new THREE.PMREMGenerator(R).fromScene(es, 0, .1, 100).texture;
+const sun = new THREE.DirectionalLight('#fff1dc', 3.6), r = view === 'grid' || view === 'rivals' ? 20 : 3.6; sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 160 }); sun.shadow.bias = -.0002; sun.shadow.normalBias = .012; sun.position.copy(sunDir).multiplyScalar(60); S.add(sun, sun.target);
+{ const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = 74 + Math.random() * 60; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(300, 300); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+  const flat = (w, l, m, x, y) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l), m); o.rotation.x = -Math.PI / 2; o.position.set(x, y, 0); o.receiveShadow = true; S.add(o); };
+  flat(700, 700, new THREE.MeshStandardMaterial({ map: t, roughness: .9, envMap: env, envMapIntensity: .8 }), 0, 0); for (const x of [-7, 7]) flat(.15, 600, new THREE.MeshStandardMaterial({ color: '#ddd', envMap: env }), x, .01); }
+const cam = new THREE.PerspectiveCamera(40, 1, .05, 900), quality = P.get('quality') || 'high', cars = [], t0 = performance.now();
+const make = (l, x = 0, z = 0, q = quality) => { const c = createCarModel({ envMap: env, livery: LIVERIES[l % LIVERIES.length], quality: q }); c.group.position.set(x, 0, z); S.add(c.group); cars.push(c); return c; };
+const hero = make(num('livery', 0), view === 'grid' ? -3 : 0);
+if (view === 'grid') for (let i = 1; i < 12; i++) make(i, (i % 4 - 1.5) * 3 + 1.5, -Math.floor(i / 4) * 7, 'medium'); else if (view === 'rivals') for (let i = 1; i < 11; i++) make(i, i % 2 ? 2.6 : -2.6, 3 + i * 8, 'medium'); else if (P.has('pair')) make(num('livery', 0) + 1, 2.4, 6.5, 'medium');
+const built = performance.now() - t0; if (num('ghost', 0)) hero.setGhost(true);
+const V = { front34: [[-3.4, 1.35, 5.2], [0, .42, .5], 36], rear34: [[3.1, 1.5, -5.0], [0, .45, -.3], 36], side: [[-7.2, .95, 0], [0, .5, 0], 42], top: [[0, 8, .02], [0, 0, 0], 42], cockpit: [[-1.05, 1.5, -.75], [0, .72, .45], 48], wing: [[-1.5, 1.05, 4.3], [0, .25, 2.6], 38], wheel: [[-2.3, .75, 2.9], [-.8, .35, 1.75], 34], frontlow: [[0, .5, 6.5], [0, .45, 0], 30], rearlow: [[0, .7, -6], [0, .5, 0], 30], helmet: [[0, 1.12, -.3], [0, .8, .3], 55], face: [[-.55, .98, 1.5], [0, .72, .2], 36], grid: [[-7, 3.2, 8], [0, .3, -5], 45], rivals: [[0, 1.75, -5.6], [0, .72, 1.2], 50] }[view];
+const kmh = num('speed', 0), sp = kmh / 3.6, st = num('steer', 0), state = { speed: sp, steer: st, steerAngle: st * num('lock', .3), wheelRot: [0, 0, 0, 0], susp: [1, -1, 1, -1].map(k => k * num('susp', 0) * .02), gear: kmh ? Math.min(8, 1 + Math.floor(kmh / 42)) : 0, rpm: kmh ? 8500 + kmh % 42 * 85 : 0, brake: num('brake', 0), gLat: st * 3 * Math.min(1, sp / 40), gLong: -num('brake', 0) * 4, rain: num('rain', 0) };
+if (P.get('ui') !== '0') { const A = (k, v, n) => { const q = new URLSearchParams(P); q.set(k, v); return `<a href="?${q}">${n}</a>`; }; $('ui').innerHTML = ['pod', 'nose', 'chase', 'tv', 'front34', 'rear34', 'side', 'top', 'cockpit', 'wing', 'wheel', 'frontlow', 'rearlow', 'helmet', 'face', 'grid', 'rivals'].map(v => A('view', v, v)).join('') + LIVERIES.map((l, i) => A('livery', i, l.name)).join('') + [0, 120, 320].map(s => A('speed', s, s + ' km/h')).join('') + [-1, 0, 1].map(s => A('steer', s, 'steer ' + s)).join('') + A('ghost', num('ghost', 0) ? 0 : 1, 'ghost'); } else $('info').style.display = 'none';
+const size = () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; }; addEventListener('resize', size); size();
+let last = performance.now(), n = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000) || 1 / 60; last = now; for (let k = 0; k < 4; k++) state.wheelRot[k] += sp / .36 * dt; for (const c of cars) c.update(state, dt); S.updateMatrixWorld();
+  if (V) { cam.fov = V[2]; cam.position.set(...V[0]); cam.lookAt(...V[1]); } else { const m = hero.mounts[view]; m.getWorldPosition(cam.position); m.getWorldQuaternion(cam.quaternion); cam.fov = m.userData.fov; } cam.updateProjectionMatrix();
+  R.render(S, cam); if (n++ % 30 === 1) $('info').textContent = `${view} | lod ${cars.map(c => c.lod).join('')} | ${R.info.render.calls} calls ${R.info.render.triangles} tris with shadows | build ${built.toFixed(0)} ms | ` + getStats().map((s, k) => `LOD${k} ${s.triangles} tris ${s.drawCalls} calls`).join(', ');
+  requestAnimationFrame(frame);
+}
+window.T = { THREE, hero, cars, R, S, cam, state, built, stats: getStats() }; requestAnimationFrame(frame);
+</script>
