@@ -16,7 +16,7 @@ export function createUI({ set, store, liveries, track, act }) {
     const sw = el('div', { className: 'swatches' });
     liveries.forEach((l, i) => sw.append(el('button', { title: l.name, ariaLabel: l.name, 'aria-label': l.name, 'aria-pressed': i === set.livery, onclick: () => { set.livery = i; store(); act.changed('livery'); [...sw.children].forEach((b, j) => b.setAttribute('aria-pressed', j === i)); } })));
     [...sw.children].forEach((b, i) => { b.setAttribute('aria-label', liveries[i].name); b.style.background = `linear-gradient(120deg,${liveries[i].base} 62%,${liveries[i].accent} 62%)`; });
-    show(false, el('h1', { textContent: 'Purple Sector' }), el('p', { textContent: 'Race the field, or go alone against the ghost of your best lap.' }),
+    show(false, el('h1', { textContent: 'Purple Sector' }), el('p', { textContent: 'Race the field, or go alone against the ghost of your best lap.' }), el('p', { className: 'turn', textContent: 'Turn your phone sideways for the best view.' }),
       el('button', { className: 'main', id: 'goRace', textContent: 'Race the AI', onclick: () => act.start('race') }),
       el('button', { className: 'alt', id: 'goTrial', textContent: 'Time trial' + (set.best ? ' (best ' + fmt(set.best.t) + ')' : ''), onclick: () => act.start('trial') }),
       el('button', { className: 'alt', id: 'goLab', textContent: 'Skill Lab: tune the AI drivers', onclick: () => lab(home) }),
@@ -26,9 +26,10 @@ export function createUI({ set, store, liveries, track, act }) {
         choose('Graphics', 'quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]), choose('Camera', 'cam', [['pod', 'TV pod'], ['nose', 'Nose'], ['chase', 'Chase'], ['tv', 'Trackside']]), choose('Car radar', 'radar', [['on', 'On'], ['off', 'Off']])),
       el('h2', { textContent: 'Your car' }), sw, el('h2', { textContent: 'Controls' }), keys());
   }
-  const keys = () => { const d = el('dl'); [['W / Up', 'Throttle'], ['S / Down', 'Brake, then reverse'], ['A D / Left Right', 'Steer'], ['C', 'Change camera'], ['R', 'Restart'], ['Backspace', 'Put car back on track'], ['V', 'Car radar on or off'], ['G', 'Ghost on or off'], ['M', 'Sound on or off'], ['Esc', 'Pause']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b }))); return d; };
+  const touch = () => document.body.classList.contains('touch');
+  const keys = () => { const d = el('dl'); (touch() ? [['Steer', 'Slide your left thumb on the pad'], ['Go, Brake', 'Hold with your right thumb'], ['Camera', 'Change the view'], ['Pause', 'Restart, or put the car back on track']] : [['W / Up', 'Throttle'], ['S / Down', 'Brake, then reverse'], ['A D / Left Right', 'Steer'], ['C', 'Change camera'], ['R', 'Restart'], ['Backspace', 'Put car back on track'], ['V', 'Car radar on or off'], ['G', 'Ghost on or off'], ['M', 'Sound on or off'], ['Esc', 'Pause']]).forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b }))); return d; };
 
-  function paused() { show(false, el('h1', { textContent: 'Paused' }), el('button', { className: 'main', textContent: 'Resume', onclick: act.resume }), el('button', { className: 'alt', textContent: 'Restart', onclick: () => act.start(null) }), el('button', { className: 'alt', textContent: 'Skill Lab', onclick: () => lab(paused) }), el('button', { className: 'alt', textContent: 'Main menu', onclick: act.quit }), el('h2', { textContent: 'Controls' }), keys()); }
+  function paused() { show(false, el('h1', { textContent: 'Paused' }), el('button', { className: 'main', textContent: 'Resume', onclick: act.resume }), el('button', { className: 'alt', textContent: 'Put car back on track', onclick: act.recover }), el('button', { className: 'alt', textContent: 'Restart', onclick: () => act.start(null) }), el('button', { className: 'alt', textContent: 'Skill Lab', onclick: () => lab(paused) }), el('button', { className: 'alt', textContent: 'Main menu', onclick: act.quit }), el('h2', { textContent: 'Controls' }), keys()); }
 
   function results(race) {
     const me = race.me, body = el('tbody');

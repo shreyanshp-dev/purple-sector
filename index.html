@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Purple Sector</title>
 <meta name="description" content="Purple Sector is a free 3D open-wheel racing game in your browser. Race skilled AI rivals from the onboard camera, tune how good each one is, and chase the ghost of your best lap.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,8 +21,8 @@
   <canvas id="radar" class="h" width="480" height="480" aria-label="Cars near you" hidden></canvas>
   <div id="dash" class="h"><div id="revs"></div><div class="row"><b id="gear">N</b><span><b id="speed">0</b> km/h</span></div><div class="bar"><i id="thr"></i></div><div class="bar"><i id="brk"></i></div><div id="draft">Slipstream</div></div>
   <div id="lights" class="h" hidden><i></i><i></i><i></i><i></i><i></i></div>
-  <button id="pauseBtn">Pause</button>
-  <div id="touch" hidden><button id="tl">Left</button><button id="tr">Right</button><button id="tb">Brake</button><button id="tg">Go</button></div>
+  <button id="pauseBtn">Pause</button><button id="camBtn">Camera</button>
+  <div id="touch" hidden><div id="steer" aria-label="Steering: slide left or right"><span>Steer</span><i id="knob"></i></div><button id="tb">Brake</button><button id="tg">Go</button></div>
 </div>
 <div id="toast" class="h" role="status" hidden></div>
 <main id="menu" hidden></main>

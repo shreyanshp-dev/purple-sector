@@ -17,10 +17,12 @@ const fail = (msg, e) => { $('load').hidden = false; $('loadText').textContent =
 /* ---------- Saved settings ---------- */
 const KEY = 'purple-sector-2', FIELD = [['Vale', 'VAL', 'elite'], ['Okoro', 'OKO', 'elite'], ['Lindqvist', 'LIN', 'elite'], ['Tanaka', 'TAN', 'elite'], ['Marchetti', 'MAR', 'pro'], ['Duarte', 'DUA', 'pro'], ['Kowal', 'KOW', 'pro'], ['Ferrand', 'FER', 'pro'], ['Haddad', 'HAD', 'pro']];
 const set = { rivals: 5, laps: 3, grid: 'mid', assists: 'full', quality: 'medium', cam: 'pod', livery: 0, sound: true, ghost: true, radar: 'on', best: null, bestSecs: [null, null, null], drivers: null };
-try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* storage unavailable */ }
+let saved = false;
+try { const v = localStorage.getItem(KEY); saved = !!v; Object.assign(set, JSON.parse(v || '{}')); } catch (e) { /* storage unavailable */ }
 if (!LIVERIES[set.livery]) set.livery = 0;
 if (!set.drivers) set.drivers = FIELD.map(([name, code, p], i) => ({ name, code, seed: i + 11, livery: (i + 1) % LIVERIES.length, skills: { ...PRESETS[p].skills } }));
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* storage unavailable */ } };
+const TOUCH = matchMedia('(pointer: coarse)').matches; if (TOUCH) { document.body.classList.add('touch'); if (!saved) set.quality = 'low'; }
 const ASSISTS = { full: { tc: 1, abs: 1, stability: 1, steer: 1 }, some: { tc: .6, abs: .7, stability: .4, steer: .4 }, off: { tc: 0, abs: 0, stability: 0, steer: 0 } };
 
 /* ---------- Scene ---------- */
@@ -67,7 +69,7 @@ function build(m) {
 function start(m) { if (m) kind = m; mode = 'play'; overT = 0; fillResults = null; build(kind); view = set.cam; for (const k in inp) inp[k] = 0; ui.hide(); ui.begin(race); $('hud').hidden = false; audio.init(); snap = true; }
 function attract() { mode = 'menu'; fillResults = null; build('menu'); $('hud').hidden = true; $('toast').hidden = true; world.setLights(0); snap = true; ui.home(); }
 const act = {
-  start, quit: attract, resume() { mode = 'play'; ui.hide(); document.activeElement?.blur(); },
+  start, quit: attract, recover() { race.recover(); snap = true; act.resume(); }, camera: nextCam, resume() { mode = 'play'; ui.hide(); document.activeElement?.blur(); },
   skills() { race.runs.forEach(r => { if (r.src && r.driver) Object.assign(r.driver.skills, r.src.skills); }); },
   changed(k) { if (k === 'quality') { world.setQuality(set.quality); post.setQuality(set.quality); race.runs.forEach((r, i) => models[i].setQuality(carQ(r))); size(); } if (k === 'cam') view = set.cam; }
 };
@@ -75,8 +77,9 @@ const ui = createUI({ set, store, liveries: LIVERIES, track, act });
 function pause() { if (mode !== 'play') return; mode = 'paused'; for (const k in inp) inp[k] = 0; ui.paused(); }
 
 /* ---------- Input ---------- */
-const inp = { l: 0, r: 0, g: 0, b: 0 }, MAP = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
-function human() { const p = [...(navigator.getGamepads?.() || [])].find(g => g?.connected), a = p ? p.axes[0] || 0 : 0; return { steer: clamp(inp.r - inp.l + (Math.abs(a) > .06 ? a : 0), -1, 1), throttle: Math.max(inp.g, p?.buttons[7]?.value || 0), brake: Math.max(inp.b, p?.buttons[6]?.value || 0) }; }
+const inp = { l: 0, r: 0, g: 0, b: 0, a: 0 }, MAP = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+function human() { const p = [...(navigator.getGamepads?.() || [])].find(g => g?.connected), a = p ? p.axes[0] || 0 : 0; return { steer: clamp(inp.r - inp.l + inp.a + (Math.abs(a) > .06 ? a : 0), -1, 1), throttle: Math.max(inp.g, p?.buttons[7]?.value || 0), brake: Math.max(inp.b, p?.buttons[6]?.value || 0) }; }
+function nextCam() { const k = Object.keys(CAMS); view = set.cam = k[(k.indexOf(view) + 1) % 4]; store(); snap = true; ui.toast(CAMS[view]); }
 const CAMS = { pod: 'TV pod camera', nose: 'Nose camera', chase: 'Chase camera', tv: 'Trackside camera' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -85,16 +88,30 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') mode === 'paused' ? act.resume() : pause();
   else if (mode !== 'play') return;
   else if (e.code === 'KeyR') start(null); else if (e.code === 'Backspace') { e.preventDefault(); race.recover(); snap = true; }
-  else if (e.code === 'KeyC') { const k = Object.keys(CAMS); view = set.cam = k[(k.indexOf(view) + 1) % 4]; store(); snap = true; ui.toast(CAMS[view]); }
+  else if (e.code === 'KeyC') nextCam();
   else if (e.code === 'KeyG') { set.ghost = !set.ghost; store(); ui.toast(set.ghost ? 'Ghost on' : 'Ghost off'); }
   else if (e.code === 'KeyV') { set.radar = set.radar === 'on' ? 'off' : 'on'; store(); ui.toast(set.radar === 'on' ? 'Car radar on' : 'Car radar off'); }
   else if (e.code === 'KeyM') { set.sound = audio.toggle(); store(); ui.toast(set.sound ? 'Sound on' : 'Sound off'); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) inp[MAP[e.code]] = 0; });
 addEventListener('blur', () => { for (const k in inp) inp[k] = 0; }); document.addEventListener('visibilitychange', () => document.hidden && pause());
-$('pauseBtn').onclick = pause;
-if (matchMedia('(pointer: coarse)').matches) { $('touch').hidden = false; document.body.classList.add('touch'); }
-for (const [id, k] of [['tl', 'l'], ['tr', 'r'], ['tb', 'b'], ['tg', 'g']]) { const b = $(id); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); inp[k] = 1; }; b.onpointerup = b.onpointercancel = () => { inp[k] = 0; }; b.oncontextmenu = e => e.preventDefault(); }
+$('pauseBtn').onclick = pause; $('camBtn').onclick = nextCam;
+/* Touch: slide a thumb on the pad to steer; slide between the pedals without lifting */
+const touchOn = () => { $('touch').hidden = false; document.body.classList.add('touch'); };
+if (TOUCH) touchOn(); else addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchOn(); });
+{
+  const grab = (el, i) => { try { el.setPointerCapture(i); } catch (e) { /* the finger already lifted */ } };
+  const pad = $('steer'), knob = $('knob'); let id = null;
+  const put = v => { inp.a = Math.abs(v) < .06 ? 0 : v; knob.style.transform = `translate(calc(-50% + ${v * (pad.clientWidth / 2 - 34)}px), -50%)`; };
+  const move = e => { if (e.pointerId !== id) return; const r = pad.getBoundingClientRect(); put(clamp((e.clientX - r.left - r.width / 2) / (r.width / 2 - 30), -1, 1)); };
+  const end = e => { if (e.pointerId === id) { id = null; put(0); } };
+  pad.onpointerdown = e => { e.preventDefault(); id = e.pointerId; grab(pad, id); move(e); }; pad.onpointermove = move; pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = end;
+  const pedals = [['tb', 'b'], ['tg', 'g']], held = new Map();
+  const press = () => { for (const [i, k] of pedals) { const on = [...held.values()].includes(k); inp[k] = on ? 1 : 0; $(i).classList.toggle('on', on); } };
+  const which = e => { for (const [i, k] of pedals) { const r = $(i).getBoundingClientRect(); if (e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 30 && e.clientY < r.bottom + 30) return k; } return null; };
+  for (const [i] of pedals) { const p = $(i); p.onpointerdown = e => { e.preventDefault(); grab(p, e.pointerId); held.set(e.pointerId, which(e)); press(); }; p.onpointermove = e => { if (held.has(e.pointerId)) { held.set(e.pointerId, which(e)); press(); } }; p.onpointerup = p.onpointercancel = p.onlostpointercapture = e => { if (held.delete(e.pointerId)) press(); }; }
+  $('touch').oncontextmenu = e => e.preventDefault();
+}
 
 /* ---------- Cameras ---------- */
 let snap = true, sx = 0, sy = 0, heading = 0, zoom = 40, clock = 0; const eye = new THREE.Vector3(), aim = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3();
