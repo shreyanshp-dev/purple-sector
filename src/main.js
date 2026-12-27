@@ -30,6 +30,7 @@ const ASSISTS = { full: { tc: 1, abs: 1, stability: 1, steer: 1 }, some: { tc: .
 THREE.ShaderChunk.opaque_fragment += '\ngl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 60.0 ) );\n';
 const track = createTrack(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12, 6000);
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); } catch (e) { fail('This browser has 3D graphics (WebGL) turned off, so the game cannot run here.', e); }
+$('view').addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics stopped working, usually because the device ran out of memory. Reload the page, and try Low graphics.'); });
 let world, post; const models = [];
 await new Promise(r => setTimeout(r, 30));
 try { world = await createWorld({ scene, renderer, track, quality: set.quality }); post = await createPost({ renderer, scene, camera, world, quality: set.quality }); } catch (e) { fail('The game could not start. Reload the page to try again.', e); }
@@ -40,7 +41,8 @@ function model(i) { while (models.length <= i) { const m = createCarModel({ envM
 /* ---------- Modes ---------- */
 let race, mode = 'menu', kind = 'race', acc = 0, view = set.cam, fillResults = null, overT = 0;
 const audio = createAudio(); if (!set.sound) audio.toggle();
-const rivals = n => set.drivers.slice(0, n).map(d => ({ name: d.name, code: d.code, seed: d.seed, skills: d.skills, livery: LIVERIES[d.livery], src: d }));
+const SPARE = LIVERIES.findIndex((_, i) => !set.drivers.some(d => d.livery === i));   // for a rival whose colours you picked
+const rivals = n => set.drivers.slice(0, n).map(d => ({ name: d.name, code: d.code, seed: d.seed, skills: d.skills, livery: LIVERIES[d.livery === set.livery ? SPARE : d.livery], src: d }));
 const player = () => ({ name: 'You', code: 'YOU', player: true, livery: LIVERIES[set.livery] });
 function onEvent(k, e) {
   if (mode === 'menu') return;
@@ -66,7 +68,7 @@ function build(m) {
   race = createRace({ track, mode: m === 'trial' ? 'trial' : 'race', entries, laps: m === 'menu' ? 999 : set.laps, best: m === 'trial' ? set.best : null, rolling: m === 'menu', onEvent });
   acc = 0; race.runs.forEach((r, i) => { const v = model(i); v.setQuality(carQ(r)); v.setLivery(r.livery); v.group.visible = true; }); models.forEach((v, i) => { if (i >= race.runs.length) v.group.visible = false; });
 }
-function start(m) { if (m) kind = m; mode = 'play'; overT = 0; fillResults = null; build(kind); view = set.cam; for (const k in inp) inp[k] = 0; ui.hide(); ui.begin(race); $('hud').hidden = false; audio.init(); snap = true; }
+function start(m) { if (m) kind = m; mode = 'play'; overT = 0; fillResults = null; build(kind); view = set.cam; for (const k in inp) inp[k] = 0; ui.hide(); ui.begin(race); $('hud').hidden = false; world.setLights(0); audio.init(); snap = true; }
 function attract() { mode = 'menu'; fillResults = null; build('menu'); $('hud').hidden = true; $('toast').hidden = true; world.setLights(0); snap = true; ui.home(); }
 const act = {
   start, quit: attract, recover() { race.recover(); snap = true; act.resume(); }, camera: nextCam, resume() { mode = 'play'; ui.hide(); document.activeElement?.blur(); },
@@ -79,7 +81,7 @@ function pause() { if (mode !== 'play') return; mode = 'paused'; for (const k in
 /* ---------- Input ---------- */
 const inp = { l: 0, r: 0, g: 0, b: 0, a: 0 }, MAP = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
 function human() { const p = [...(navigator.getGamepads?.() || [])].find(g => g?.connected), a = p ? p.axes[0] || 0 : 0; return { steer: clamp(inp.r - inp.l + inp.a + (Math.abs(a) > .06 ? a : 0), -1, 1), throttle: Math.max(inp.g, p?.buttons[7]?.value || 0), brake: Math.max(inp.b, p?.buttons[6]?.value || 0) }; }
-function nextCam() { const k = Object.keys(CAMS); view = set.cam = k[(k.indexOf(view) + 1) % 4]; store(); snap = true; ui.toast(CAMS[view]); }
+function nextCam() { const k = Object.keys(CAMS); view = set.cam = k[(k.indexOf(view) + 1) % 4]; store(); snap = true; ui.toast(CAMS[view]); document.activeElement?.blur(); }
 const CAMS = { pod: 'TV pod camera', nose: 'Nose camera', chase: 'Chase camera', tv: 'Trackside camera' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;

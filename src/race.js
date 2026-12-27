@@ -38,7 +38,7 @@ export function createRace({ track, mode, entries, laps = 5, onEvent = () => {},
     onEvent('lap', { run: r, lap: r.lap, t: lapT, clean, improved: clean && (wasBest == null || lapT < wasBest), rec: r.rec, marks: r.marks, secs: r.secs });
     if (mode === 'race' && (r.lap >= laps || race.leaderDone)) {
       r.done = true; r.time = t + r.penalty; r.lapsDone = r.lap;
-      race.leaderDone = true; onEvent('finish', { run: r });
+      race.leaderDone = true; rank(); onEvent('finish', { run: r });
     }
     r.lap++; beginLap(r, t);
   }

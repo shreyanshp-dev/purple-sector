@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Purple Sector</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%238a1fe0'/%3E%3Cpath d='M9 25V7h9a6 6 0 0 1 0 12h-4' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <meta name="description" content="Purple Sector is a free 3D open-wheel racing game in your browser. Race skilled AI rivals from the onboard camera, tune how good each one is, and chase the ghost of your best lap.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@500;600;800&display=swap">
@@ -26,6 +27,13 @@
 </div>
 <div id="toast" class="h" role="status" hidden></div>
 <main id="menu" hidden></main>
-<script type="module" src="src/main.js"></script>
+<script>
+{ /* say what went wrong instead of loading for ever */
+  const say = t => { document.getElementById('loadText').textContent = t; };
+  if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) say('This browser is too old for the game. Update it, or try a recent Chrome, Edge, Firefox or Safari.');
+  setTimeout(() => { if (!window.PS && document.getElementById('loadText').textContent === 'Building the circuit') say('Still loading. If this does not finish, check your connection and reload the page.'); }, 20000);
+}
+</script>
+<script type="module" src="src/main.js" onerror="document.getElementById('loadText').textContent='The game could not load. Check your connection and reload the page.'"></script>
 </body>
 </html>

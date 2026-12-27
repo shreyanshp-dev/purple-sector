@@ -33,9 +33,9 @@ export function createUI({ set, store, liveries, track, act }) {
 
   function results(race) {
     const me = race.me, body = el('tbody');
-    const fill = () => body.replaceChildren(...race.results().map((r, i) => el('tr', { className: r.run === me ? 'me' : '' }, el('td', { textContent: r.pos }), el('td', { textContent: r.run.name }), el('td', { textContent: i === 0 ? fmt(r.run.time) : r.gap != null ? '+' + r.gap.toFixed(3) : r.done ? (race.laps - r.laps) + ' lap down' : 'Still racing' }), el('td', { textContent: fmt(r.run.best) }))));
-    fill(); const pos = me.pos, th = el('tr'); ['', 'Driver', 'Gap', 'Best lap'].forEach(t => th.append(el('th', { textContent: t })));
-    show(false, el('h1', { textContent: pos === 1 ? 'You won' : 'You finished P' + pos }), el('p', { textContent: `Started P${me.grid + 1}. ${race.passes} overtake${race.passes === 1 ? '' : 's'}.` + (me.penalty ? ` Includes ${me.penalty} s of penalties.` : '') }),
+    const title = el('h1'), fill = () => { title.textContent = me.pos === 1 ? 'You won' : 'You finished P' + me.pos; body.replaceChildren(...race.results().map((r, i) => el('tr', { className: r.run === me ? 'me' : '' }, el('td', { textContent: r.pos }), el('td', { textContent: r.run.name }), el('td', { textContent: i === 0 ? fmt(r.run.time) : r.gap != null ? '+' + r.gap.toFixed(3) : r.done ? (race.laps - r.laps) + ' lap down' : 'Still racing' }), el('td', { textContent: fmt(r.run.best) })))); };
+    fill(); const th = el('tr'); ['', 'Driver', 'Gap', 'Best lap'].forEach(t => th.append(el('th', { textContent: t })));
+    show(false, title, el('p', { textContent: `Started P${me.grid + 1}. ${race.passes} overtake${race.passes === 1 ? '' : 's'}.` + (me.penalty ? ` Includes ${me.penalty} s of penalties.` : '') }),
       el('table', {}, el('thead', {}, th), body), el('button', { className: 'main', textContent: 'Race again', onclick: () => act.start('race') }), el('button', { className: 'alt', textContent: 'Too easy or too hard? Skill Lab', onclick: () => lab(home) }), el('button', { className: 'alt', textContent: 'Main menu', onclick: act.quit }));
     return fill;
   }
