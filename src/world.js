@@ -6,9 +6,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + 
 const V3 = THREE.Vector3, C3 = THREE.Color, f3 = v => `vec3(${v.map(n => n.toFixed(5)).join(',')})`;
 
 const Q = {
-  low: { tufts: 0, tuftR: 20, blades: 3, near: 0, s0: 1024, s1: 1024, s2: 2048, soft: 0, crowd: .45, trees: .6, sky: 2048 },
-  medium: { tufts: 20000, tuftR: 21, blades: 8, near: 45, s0: 2048, s1: 1024, s2: 4096, soft: 1, crowd: .8, trees: 1, sky: 4096 },
-  high: { tufts: 46000, tuftR: 26, blades: 8, near: 80, s0: 2048, s1: 2048, s2: 4096, soft: 1, crowd: 1, trees: 1, sky: 4096 },
+  low: { tyres: .5, tufts: 0, tuftR: 20, blades: 3, near: 0, s0: 1024, s1: 1024, s2: 2048, soft: 0, crowd: .45, trees: .6, sky: 2048 },
+  medium: { tyres: 1, tufts: 20000, tuftR: 21, blades: 8, near: 45, s0: 2048, s1: 1024, s2: 4096, soft: 1, crowd: .8, trees: 1, sky: 4096 },
+  high: { tyres: 1.6, tufts: 46000, tuftR: 26, blades: 8, near: 80, s0: 2048, s1: 2048, s2: 4096, soft: 1, crowd: 1, trees: 1, sky: 4096 },
 };
 // Low golden-hour sun. It sits ahead and left on the pit straight, so shadows rake across the road.
 const SUN = new V3(.74, .315, -.6).normalize(), SUN_COL = [1, .72, .43], SUN_I = 19;
@@ -329,11 +329,14 @@ export function createWorld({ scene, renderer, track, quality = 'medium' }) {
   let adN = 0;
   for (const [i0, i1] of chunks) { const g = quadsOf(); for (let i = i0; i < i1; i += 2) for (const side of [0, 1]) { if (!A.ads[side][i]) continue; if (i % 16 === 0) adN = (adN + 7) % 16; const sg = side ? 1 : -1, y0 = A.conc[side][i] ? .1 : 1.18, pt = (u, y) => { const f = frame(u), d = sg * 20.955, x = f.x + f.rx * d, z = f.z + f.rz * d; return [x, height(x, z) + y, z]; }, a = i + .06, b = Math.min(i + 1.94, i1), f = frame(i + 1); const L = side ? [a, b] : [b, a]; g.add(pt(L[1], y0), pt(L[0], y0), pt(L[0], y0 + .9), pt(L[1], y0 + .9), [-f.rx * sg, 0, -f.rz * sg], adUV(adN)); } g.mesh(adMat, { cast: false }); }
 
-  /* tyre walls: stacks of four, bolted through, on the outside of quick corners */
+  /* tyre walls: stacks of four, bolted through, on the outside of quick corners. Three levels of detail, picked by size on screen */
+  const tyreWalls = [], tyreG = [];
   { const prof = []; for (let k = 0; k < 4; k++) prof.push([.2, k * .27 + .01], [.31, k * .27 + .05], [.33, k * .27 + .135], [.31, k * .27 + .22], [.2, k * .27 + .26]); prof.push([.0, 1.0]);
-    const lathe = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(...p)), 10), tm = weather({ roughness: .82 }, 'tyre', .9), o = new THREE.Object3D(), c = new C3(); tm.side = THREE.DoubleSide;
+    const mid = []; for (let k = 0; k < 4; k++) mid.push([.23, k * .27 + .01], [.33, k * .27 + .1], [.33, k * .27 + .18]); mid.push([.23, 1.07], [0, 1.0]);
+    for (const [p, n] of [[prof, 10], [mid, 8], [[[.32, 0], [.32, 1.04], [0, 1.0]], 6]]) tyreG.push(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), n));
+    const tm = weather({ roughness: .82 }, 'tyre', .9), o = new THREE.Object3D(), c = new C3(); tm.side = THREE.DoubleSide;
     for (const side of [0, 1]) for (const [a, b] of runs(A.tyre[side])) for (let c0 = a; c0 < b; c0 += CH) { const c1 = Math.min(b, c0 + CH), list = []; for (let s = c0 * DS; s < c1 * DS; s += .66) for (let r = 0; r < 2; r++) list.push([s + r * .33, 20.62 - r * .58]);
-      const m = new THREE.InstancedMesh(lathe, tm, list.length); list.forEach(([s, d], k) => { const f = frame(s / DS), sg = side ? 1 : -1, x = f.x + f.rx * d * sg, z = f.z + f.rz * d * sg; o.position.set(x + (R() - .5) * .04, height(x, z), z + (R() - .5) * .04); o.rotation.y = R() * 6; o.updateMatrix(); m.setMatrixAt(k, o.matrix); const bl = Math.floor(s / 6) % 4; c.set(bl === 0 ? '#c9c5bb' : bl === 2 ? '#8e1a16' : '#1b1b1c'); m.setColorAt(k, c); }); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); } }
+      const m = new THREE.InstancedMesh(tyreG[1], tm, list.length); list.forEach(([s, d], k) => { const f = frame(s / DS), sg = side ? 1 : -1, x = f.x + f.rx * d * sg, z = f.z + f.rz * d * sg; o.position.set(x + (R() - .5) * .04, height(x, z), z + (R() - .5) * .04); o.rotation.y = R() * 6; o.updateMatrix(); m.setMatrixAt(k, o.matrix); const bl = Math.floor(s / 6) % 4; c.set(bl === 0 ? '#c9c5bb' : bl === 2 ? '#8e1a16' : '#1b1b1c'); m.setColorAt(k, c); }); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); tyreWalls.push(m); } }
 
   /* ---------- road decals: skid marks, grid, start line ---------- */
   { const pos = [], col = [], id = []; let v = 0; const tape = (s0, s1, d0, d1, w, a0, rgb = [.012, .011, .012], y = .004) => { const n = Math.max(1, Math.ceil(Math.abs(s1 - s0) / 2.2)); for (let k = 0; k <= n; k++) { const t = k / n, f = frame((s0 + (s1 - s0) * t) / DS), d = typeof d0 === 'function' ? d0(t) : lerp(d0, d1, t), al = a0 * (rgb[0] > .1 ? 1 : sstep(0, .15, t) * sstep(1, .7, t) * (.7 + .3 * R())); for (const e of [-w / 2, w / 2]) { const x = f.x + f.rx * (d + e), z = f.z + f.rz * (d + e); pos.push(x, height(x, z) + y, z); col.push(...rgb, al); } if (k) id.push(v - 2, v - 1, v, v - 1, v + 1, v); v += 2; } };
@@ -517,7 +520,8 @@ export function createWorld({ scene, renderer, track, quality = 'medium' }) {
     envMap, sunDirection: SUN.clone(), sunColor: new C3(...SUN_COL), focus, group, fog,
     update(dt, camera, f) { time += dt; U.uTime.value = time % 1000; uDrift.value = .25 * Math.sin(time * .003); if (f) Object.assign(focus, f); if (!baked) bakeFar();
       const s = Math.sin(focus.h), c = Math.cos(focus.h); aim(suns[0], focus.x + s * 9, focus.y, focus.z + c * 9, HALFBOX[0], q.s0); aim(suns[1], focus.x + s * 62, focus.y, focus.z + c * 62, HALFBOX[1], q.s1);
-      camera.updateMatrixWorld(); const p = camera.matrixWorld.elements; camera.getWorldDirection(camDir); const cl = Math.hypot(camDir.x, camDir.z) || 1; GU.uC.value.set(p[12] + camDir.x / cl * q.tuftR * .72, p[14] + camDir.z / cl * q.tuftR * .72); updateNear(new V3(p[12], p[13], p[14])); },
+      camera.updateMatrixWorld(); const p = camera.matrixWorld.elements; camera.getWorldDirection(camDir); const cl = Math.hypot(camDir.x, camDir.z) || 1; GU.uC.value.set(p[12] + camDir.x / cl * q.tuftR * .72, p[14] + camDir.z / cl * q.tuftR * .72); updateNear(new V3(p[12], p[13], p[14]));
+      const zoom = Math.tan(camera.fov * .00873) / .554 / q.tyres; for (const m of tyreWalls) { const b = m.boundingSphere, d = Math.max(0, Math.hypot(b.center.x - p[12], b.center.z - p[14]) - b.radius) * zoom; m.geometry = tyreG[d < 22 ? 0 : d < 75 ? 1 : 2]; } },
     setLights(n) { lampMat.forEach((m, i) => { m.emissiveIntensity = i < n ? 5 : 0; }); },
     setQuality(name) { if (!Q[name] || Q[name] === q) return; q = Q[name]; shadowSetup(); baked = false; TU.uNear.value = q.near; GU.uR.value = q.tuftR; buildTufts(); lastTree.set(1e9, 0, 0); crowdMesh.geometry.instanceCount = crowdMesh.userData.n * q.crowd | 0; treeMeshes.forEach(m => m.geometry.instanceCount = m.userData.n * q.trees | 0); },
     stats: { trees: trees.length, people: crowd.length },

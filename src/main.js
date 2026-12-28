@@ -120,7 +120,7 @@ if (TOUCH) touchOn(); else addEventListener('pointerdown', e => { if (e.pointerT
 
 /* ---------- Cameras ---------- */
 let snap = true, sx = 0, sy = 0, heading = 0, zoom = 40, clock = 0; const eye = new THREE.Vector3(), aim = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3();
-const POSTS = []; for (let s = 60, i = 0; s < track.LEN; s += 230, i++) { const p = track.place(s, (i % 2 ? 1 : -1) * 17.5); POSTS.push({ s, x: p.x, y: p.y + 3.2, z: p.z }); }
+const POSTS = []; for (let s = 60, i = 0; s < track.LEN; s += 230, i++) { const p = track.place(s, i ? (i % 2 ? 1 : -1) * 17.5 : -12); POSTS.push({ s, x: p.x, y: p.y + 3.2, z: p.z }); }
 function aimCamera(c, m, dt) {
   const v = Math.min(1.1, Math.abs(c.speed) / 90), k = snap ? 1 : 1 - Math.exp(-6 * dt); sx += ((calm ? 0 : clamp(c.gLat / 5, -1, 1)) - sx) * k; sy += ((calm ? 0 : clamp(c.gLong / 5, -1, 1)) - sy) * k; heading += wrap(c.h - heading) * k; clock += dt;
   const w = mode === 'menu' ? 'tv' : view; m.group.updateMatrixWorld(true); up.set(0, 1, 0); let fov = 58 + v * v * 9;
