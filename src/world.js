@@ -268,11 +268,12 @@ export function createWorld({ scene, renderer, track, quality = 'medium' }) {
 
   /* ---------- extruded strips: kerbs, rails, walls ---------- */
   // prof: [distance from centre, height] pairs. Vertices are split at each face so edges stay crisp.
+  // Pass several profiles to draw them as one piece.
   function strip(prof, side, from, to, mat, { step = 1, yOf = null, cast = true, closed = true, order = 0 } = {}) {
-    const sg = side ? 1 : -1;
-    for (let c0 = from; c0 < to; c0 += CH) { const c1 = Math.min(to, c0 + CH), pos = [], nor = [], uv = [], trk = [], id = [], M = prof.length - 1; let v = 0;
+    const sg = side ? 1 : -1, segs = (Array.isArray(prof[0][0]) ? prof : [prof]).flatMap(p => p.slice(1).map((b, j) => [p[j], b, !j]));
+    for (let c0 = from; c0 < to; c0 += CH) { const c1 = Math.min(to, c0 + CH), pos = [], nor = [], uv = [], trk = [], id = [], M = segs.length; let v = 0;
       for (let u = c0; u <= c1 + 1e-6; u += step) { const f = frame(u), h = yOf ? yOf(u) : 1; let run = 0;
-        for (let j = 0; j < M; j++) { const a = prof[j], b = prof[j + 1], dx = (b[0] - a[0]) * sg, dy = (b[1] - a[1]) * h, l = Math.hypot(dx, dy) || 1; let nx = -dy / l, ny = dx / l; if (sg < 0) { nx = -nx; ny = -ny; }
+        for (let j = 0; j < M; j++) { const [a, b, first] = segs[j]; if (first) run = 0; const dx = (b[0] - a[0]) * sg, dy = (b[1] - a[1]) * h, l = Math.hypot(dx, dy) || 1; let nx = -dy / l, ny = dx / l; if (sg < 0) { nx = -nx; ny = -ny; }
           for (const p of [a, b]) { const d = p[0] * sg, x = f.x + f.rx * d, z = f.z + f.rz * d; pos.push(x, height(x, z) + p[1] * h, z); nor.push(f.rx * nx, ny, f.rz * nx); uv.push(f.s, p === a ? run : run + l); trk.push(f.s, d); } run += l; }
         if (u > c0) for (let j = 0; j < M; j++) { const b = v + j * 2, a = b - M * 2; sg > 0 ? id.push(a, a + 1, b, a + 1, b + 1, b) : id.push(a, b, a + 1, a + 1, b, b + 1); } v += M * 2; }
       add(geo({ position: [pos, 3], normal: [nor, 3], uv: [uv, 2], aTrk: [trk, 2] }, id), mat, { cast, order }); }
@@ -290,9 +291,10 @@ export function createWorld({ scene, renderer, track, quality = 'medium' }) {
   pvN = vec3(t.x - .5, 0., t.y - .5) * .6 + vec3(0.); float sl = cos(s * 17.95) * near * .32; vec3 tg = normalize(vec3(dFdx(vW.x) * dFdy(s) - dFdy(vW.x) * dFdx(s), 0., dFdx(vW.z) * dFdy(s) - dFdy(vW.z) * dFdx(s)) + 1e-9); pvN += vec3(tg.z, 0., -tg.x) * sl * 0.;
   pvR = mix(.85, .5, on * wearP); diffuseColor.rgb = c; }` } });
   { const prof = [[6.98, 0], [7.12, .4], [7.5, .82], [7.95, 1], [8.2, .9], [8.4, .15], [8.46, -.6]];
-    for (const side of [0, 1]) for (const [i0, i1] of chunks) { const pos = [], nor = [], trk = [], ak = [], id = [], sg = side ? 1 : -1, W = prof.length, sub = 2; let v = 0;
+    for (const [i0, i1] of chunks) { const pos = [], nor = [], trk = [], ak = [], id = [], W = prof.length, sub = 2; let v = 0;
+      for (const side of [0, 1]) { const sg = side ? 1 : -1;
       for (let u = i0; u <= i1; u += 1 / sub) { const f = frame(u), k = val(A.kerb[side], u), h = .012 + .036 * k; prof.forEach(([d, y], j) => { const x = f.x + f.rx * d * sg, z = f.z + f.rz * d * sg; pos.push(x, height(x, z) + y * h + .002, z); const e = prof[Math.min(W - 1, j + 1)], b = prof[Math.max(0, j - 1)], sl = (e[1] - b[1]) * h / (e[0] - b[0]), l = Math.hypot(sl, 1), n = nrm(x, z); nor.push(n[0] - f.rx * sg * sl / l, n[1], n[2] - f.rz * sg * sl / l); trk.push(f.s, d * sg); ak.push(k); });
-        if (u > i0) for (let j = 0; j < W - 1; j++) { const b = v + j, a = b - W; sg > 0 ? id.push(a, a + 1, b, a + 1, b + 1, b) : id.push(a, b, a + 1, a + 1, b, b + 1); } v += W; }
+        if (u > i0) for (let j = 0; j < W - 1; j++) { const b = v + j, a = b - W; sg > 0 ? id.push(a, a + 1, b, a + 1, b + 1, b) : id.push(a, b, a + 1, a + 1, b, b + 1); } v += W; } }
       add(geo({ position: [pos, 3], normal: [nor, 3], aTrk: [trk, 2], aK: [ak, 1] }, id), kerbMat); } }
 
   // Painted metal, concrete and similar: vertex or plain colour, weathered by world-space noise
@@ -302,7 +304,7 @@ export function createWorld({ scene, renderer, track, quality = 'medium' }) {
   const concMat = weather({ color: '#a8a196' }, 'conc'), steel = weather({ color: '#a9adaf', metalness: .75, roughness: .42 }, 'steel', .7), matte = weather({ vertexColors: true, roughness: .75 }, 'matte', .7), metalV = weather({ vertexColors: true, metalness: .65, roughness: .42 }, 'metalv', .6);
   const beam = y => [[WALL + .02, y], [WALL - .03, y + .05], [WALL - .03, y + .1], [WALL + .04, y + .145], [WALL + .04, y + .165], [WALL - .03, y + .21], [WALL - .03, y + .26], [WALL + .02, y + .31]];
   for (const side of [0, 1]) {
-    for (const [a, b] of runs(inv(A.conc[side]))) for (const y of [.12, .46, .8]) strip(beam(y), side, a, b, steel);
+    for (const [a, b] of runs(inv(A.conc[side]))) strip([.12, .46, .8].map(beam), side, a, b, steel);
     for (const [a, b] of runs(A.conc[side])) strip([[WALL, 0], [WALL + .04, 1.05], [WALL + .3, 1.05], [WALL + .34, 0]], side, a, b, concMat);
   }
   // Catch fence panels

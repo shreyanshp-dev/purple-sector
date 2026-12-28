@@ -1,5 +1,6 @@
 // Joins everything together: settings, input, cameras, the race loop and rendering.
 import { createPace } from './pace.js';
+import { pickPad, readPad, createPadButtons } from './pad.js';
 import * as THREE from 'three';
 import { createTrack } from './track.js';
 import { createRace, H } from './race.js';
@@ -83,7 +84,19 @@ function pause() { if (mode !== 'play') return; mode = 'paused'; for (const k in
 
 /* ---------- Input ---------- */
 const inp = { l: 0, r: 0, g: 0, b: 0, a: 0 }, MAP = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
-function human() { const p = [...(navigator.getGamepads?.() || [])].find(g => g?.connected), a = p ? p.axes[0] || 0 : 0; return { steer: clamp(inp.r - inp.l + inp.a + (Math.abs(a) > .06 ? a : 0), -1, 1), throttle: Math.max(inp.g, p?.buttons[7]?.value || 0), brake: Math.max(inp.b, p?.buttons[6]?.value || 0) }; }
+const padPress = createPadButtons(); let pad = null, buzzT = 0;
+function human() { const p = readPad(pad); return { steer: clamp(inp.r - inp.l + inp.a + p.steer, -1, 1), throttle: Math.max(inp.g, p.throttle), brake: Math.max(inp.b, p.brake) }; }
+function pads(dt) {                        // once a frame: read the controller, its buttons, and shake it on kerbs, grass and hits
+  pad = pickPad(navigator.getGamepads?.());
+  for (const a of padPress(pad)) {
+    if (a === 'pause') mode === 'paused' ? act.resume() : pause();
+    else if (mode === 'play') { if (a === 'camera') nextCam(); else if (a === 'recover') { race.recover(); snap = true; } else if (a === 'restart') start(null); }
+    else if (a === 'ok') document.querySelector('#menu .main')?.click();
+  }
+  const c = mode === 'play' && race.me?.car; if (!pad || !c || (buzzT -= dt) > 0) return;
+  const v = Math.min(1, Math.abs(c.speed) / 40), big = Math.max(c.hit > .15 ? c.hit : 0, c.offTrack ? .3 * v : 0), small = c.onKerb ? .45 * v : 0; if (big + small < .05) return;
+  buzzT = .09; try { pad.vibrationActuator?.playEffect?.('dual-rumble', { duration: 110, strongMagnitude: Math.min(1, big), weakMagnitude: Math.min(1, small + big * .5) })?.catch?.(() => {}); } catch (e) { /* no rumble */ }
+}
 function nextCam() { const k = Object.keys(CAMS); view = set.cam = k[(k.indexOf(view) + 1) % 4]; store(); snap = true; ui.toast(CAMS[view]); document.activeElement?.blur(); }
 const CAMS = { pod: 'TV pod camera', nose: 'Nose camera', chase: 'Chase camera', tv: 'Trackside camera' };
 addEventListener('keydown', e => {
@@ -165,11 +178,11 @@ const carList = [], spot = c => ({ x: c.x + (c.vx || 0) * (mode === 'paused' ? 0
 const GHOST = { throttle: 0, brake: 0, gear: 5, steer: 0, wheelRot: [0, 0, 0, 0], slip: [0, 0, 0, 0], susp: [0, 0, 0, 0], tyreTemp: [90, 90, 90, 90], yawRate: 0, gLat: 0, gLong: 0 };
 let prev = performance.now();
 function frame(t) {
-  const dt = clamp((t - prev) / 1000, 0, .1); pace((t - prev) / 1000); prev = t;
+  const dt = clamp((t - prev) / 1000, 0, .1); pace((t - prev) / 1000); prev = t; pads(dt);
   if (mode !== 'paused') advance(dt);
   if (overT > 0 && mode === 'play' && (overT -= dt) <= 0) { mode = 'results'; $('hud').hidden = true; fillResults = ui.results(race); }
   if (mode === 'results' && fillResults && race.tickN % 60 < 4) fillResults();
   draw(dt); requestAnimationFrame(frame);
 }
 size(); attract(); $('load').hidden = true; requestAnimationFrame(frame);
-window.PS = { get race() { return race; }, get mode() { return mode; }, set, start, attract, draw, camera, renderer, models, world, post, inp, advance, pace, get eff() { return eff; }, get px() { return px; }, view: v => { view = v; snap = true; } };   // for testing
+window.PS = { get race() { return race; }, get mode() { return mode; }, set, start, attract, draw, camera, renderer, models, world, post, inp, advance, pads, pace, get eff() { return eff; }, get px() { return px; }, view: v => { view = v; snap = true; } };   // for testing
