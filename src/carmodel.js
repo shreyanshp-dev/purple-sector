@@ -715,7 +715,8 @@ export function createCarModel({ envMap = null, livery = LIVERIES[0], quality = 
     const w = q === 'high' ? 2048 : q === 'medium' ? 1024 : 512; if (decal.image.width !== w) { decal.dispose(); decal.image = canvas(w, w * .75)[0]; }
     drawDecals(decal.image, L); decal.anisotropy = q === 'high' ? 8 : 2; decal.needsUpdate = true;
   }
-  function setLivery(l) { L = fillLivery(typeof l === 'number' ? LIVERIES[l % LIVERIES.length] : l || {}); u.uBase.value.set(L.base); u.uAcc.value.set(L.accent); u.uTrim.value.set(L.trim); u.uHelm.value.set(L.helmet); u.uPat.value = L.pattern; u.uSatin.value = L.finish; decals(); }
+  let worn = null, wornFont = '';                       // repainting is slow, so skip it when nothing changed
+  function setLivery(l) { const font = globalThis.document?.fonts?.status || ''; if (l === worn && font === wornFont) return; worn = l; wornFont = font; L = fillLivery(typeof l === 'number' ? LIVERIES[l % LIVERIES.length] : l || {}); u.uBase.value.set(L.base); u.uAcc.value.set(L.accent); u.uTrim.value.set(L.trim); u.uHelm.value.set(L.helmet); u.uPat.value = L.pattern; u.uSatin.value = L.finish; decals(); }
   const mounts = {}, mount = (k, p, at, fov) => { const o = mounts[k] = new THREE.Object3D(), e = new THREE.Vector3(...p); o.position.copy(e); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(e, new THREE.Vector3(...at), o.up)); o.userData.fov = fov; o.name = 'mount-' + k; group.add(o); }; // -z looks at the target, like a camera
   mount('pod', [0, 1.4, -.46], [0, .86, 2.0], 64); mount('nose', [0, .66, 1.75], [0, .1, 5], 62); mount('chase', [0, 1.75, -5.6], [0, .72, 1.2], 46); mount('tv', [-3.9, 1.35, 6.4], [0, .5, .1], 30);
 
@@ -740,5 +741,5 @@ export function createCarModel({ envMap = null, livery = LIVERIES[0], quality = 
   function setEnvMap(e) { for (const m of [...mats.fine, ...mats.std]) { m.envMap = e; m.needsUpdate = true; } }
   function dispose() { for (const m of [...mats.fine, ...mats.std, scr.material, scr.geometry, decal, st]) m.dispose(); group.removeFromParent(); }
   setLivery(livery); setLod(0); update({}, 0);
-  return { group, update, setLivery, setGhost, setQuality, setEnvMap, dispose, mounts, stats: G.stats, get lod() { return lod; } };
+  return { group, update, setLivery, setGhost, setQuality, setEnvMap, dispose, mounts, stats: G.stats, get lod() { return lod; }, get livery() { return worn; } };
 }

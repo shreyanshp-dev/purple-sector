@@ -69,6 +69,7 @@ function build(m) {
   if (m === 'trial') entries = [player()];
   else { entries = rivals(m === 'menu' ? 6 : set.rivals); if (m === 'race') entries.splice(set.grid === 'pole' ? 0 : set.grid === 'mid' ? Math.ceil(entries.length / 2) : entries.length, 0, player()); }
   race = createRace({ track, mode: m === 'trial' ? 'trial' : 'race', entries, laps: m === 'menu' ? 999 : set.laps, best: m === 'trial' ? set.best : null, rolling: m === 'menu', onEvent });
+  model(race.runs.length - 1); race.runs.forEach((r, i) => { const j = models.findIndex((m, k) => k >= i && m.livery === r.livery); if (j > i) [models[i], models[j]] = [models[j], models[i]]; });   // reuse cars already in the right colours
   acc = 0; race.runs.forEach((r, i) => { const v = model(i); v.setQuality(carQ(r)); v.setLivery(r.livery); v.group.visible = true; }); models.forEach((v, i) => { if (i >= race.runs.length) v.group.visible = false; });
 }
 function start(m) { if (m) kind = m; mode = 'play'; overT = 0; fillResults = null; build(kind); view = set.cam; for (const k in inp) inp[k] = 0; ui.hide(); ui.begin(race); $('hud').hidden = false; world.setLights(0); audio.init(); snap = true; }
@@ -184,5 +185,6 @@ function frame(t) {
   if (mode === 'results' && fillResults && race.tickN % 60 < 4) fillResults();
   draw(dt); requestAnimationFrame(frame);
 }
-size(); attract(); $('load').hidden = true; requestAnimationFrame(frame);
+size(); mode = 'paused'; build('race'); ui.begin(race); draw(1 / 60);   // draw one race frame behind the loading screen, so the first start does not freeze
+attract(); $('load').hidden = true; requestAnimationFrame(frame);
 window.PS = { get race() { return race; }, get mode() { return mode; }, set, start, attract, draw, camera, renderer, models, world, post, inp, advance, pads, pace, get eff() { return eff; }, get px() { return px; }, view: v => { view = v; snap = true; } };   // for testing
