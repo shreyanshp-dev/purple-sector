@@ -1,11 +1,11 @@
 // Engine, tyres, wind and impacts, all synthesised.
 export function createAudio() {
-  let A, master, voices = [], noise = {}, on = true;
+  const LOUD = 1.15; let A, master, voices = [], noise = {}, on = true, gear = 0, cut = 0;
   const wave = () => { const n = 24, re = new Float32Array(n), im = new Float32Array(n), a = [0, .35, .22, 1, .18, .3, .62, .12, .2, .4, .1, .12, .26, .06, .08, .17]; for (let i = 1; i < n; i++) im[i] = a[i] ?? .9 / i; return A.createPeriodicWave(re, im); };
   function init() {
     if (A) { A.resume(); return; }
     try {
-      A = new (window.AudioContext || window.webkitAudioContext)(); master = A.createGain(); master.gain.value = on ? .5 : 0;
+      A = new (window.AudioContext || window.webkitAudioContext)(); master = A.createGain(); master.gain.value = on ? LOUD : 0;
       const comp = A.createDynamicsCompressor(); master.connect(comp).connect(A.destination);
       const buf = A.createBuffer(1, A.sampleRate * 2, A.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const w = wave();
@@ -16,7 +16,7 @@ export function createAudio() {
         o.connect(sh); o2.connect(sh); sh.connect(f).connect(g).connect(p).connect(master); t.connect(tg).connect(g); o.start(); o2.start(); t.start();
         voices.push({ o, o2, g, f, p, t, tg });
       }
-      for (const [k, type, freq, q] of [['wind', 'lowpass', 700, .3], ['squeal', 'bandpass', 950, 5], ['rough', 'lowpass', 260, 1], ['hit', 'lowpass', 420, .7]]) {
+      for (const [k, type, freq, q] of [['wind', 'lowpass', 700, .3], ['squeal', 'bandpass', 950, 5], ['rough', 'lowpass', 260, 1], ['hit', 'lowpass', 420, .7], ['shift', 'bandpass', 1300, .8]]) {
         const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f).connect(g).connect(master); s.start(0, Math.random()); noise[k] = { f, g };
       }
     } catch (e) { A = null; }
@@ -28,14 +28,18 @@ export function createAudio() {
   }
   // me: player's car; others: rival cars; cam: {x, z, h, onboard}
   function update(me, others, cam, active) {
-    if (!A) return; if (!active) { voices.forEach(v => set(v.g.gain, 0, .05)); Object.values(noise).forEach(n => set(n.g.gain, 0, .05)); return; }
-    const hear = c => { const dx = c.x - cam.x, dz = c.z - cam.z, d = Math.hypot(dx, dz) || 1, vr = (c.vx - me.vx) * dx / d + (c.vz - me.vz) * dz / d; return { c, d, pan: Math.max(-.9, Math.min(.9, (dx * -Math.cos(cam.h) + dz * Math.sin(cam.h)) / d)), dop: 340 / (340 + Math.max(-120, Math.min(120, vr))) }; };
-    voice(voices[0], me.rpm || 4000, me.throttle, .16, 0, 1);
+    if (!A) return; if (active && A.state !== 'running' && A.resume) A.resume();   // phones pause sound when you leave the page
+    if (!active) { gear = me.gear; voices.forEach(v => set(v.g.gain, 0, .05)); Object.values(noise).forEach(n => set(n.g.gain, 0, .05)); return; }
+    const away = Math.hypot(me.x - cam.x, me.z - cam.z) > 14, ox = away ? 0 : me.vx, oz = away ? 0 : me.vz;   // trackside camera: the listener stands still
+    const hear = c => { const dx = c.x - cam.x, dz = c.z - cam.z, d = Math.hypot(dx, dz) || 1, vr = (c.vx - ox) * dx / d + (c.vz - oz) * dz / d; return { c, d, pan: Math.max(-.9, Math.min(.9, (dx * -Math.cos(cam.h) + dz * Math.sin(cam.h)) / d)), dop: 340 / (340 + Math.max(-120, Math.min(120, vr))) }; };
+    const now = A.currentTime; if (me.gear !== gear) {                                       // the crack of a gear change
+      const upshift = me.gear > gear && gear > 0; gear = me.gear; if (gear > 0) { const g = noise.shift.g.gain, k = (upshift ? .5 : .28) * (away ? .3 : 1); g.cancelScheduledValues(now); g.setTargetAtTime(k, now, .003); g.setTargetAtTime(0, now + .02, .025); if (upshift) cut = now + .045; } }
+    const mine = hear(me), thr = now < cut ? 0 : me.throttle; voice(voices[0], me.rpm || 4000, thr, away ? .2 / (1 + mine.d * .035) : .16, away ? mine.pan : 0, away ? mine.dop : 1);
     const near = others.map(hear).sort((a, b) => a.d - b.d).slice(0, 3);
-    for (let i = 0; i < 3; i++) { const n = near[i], v = voices[i + 1]; if (!n || n.d > 160) set(v.g.gain, 0, .1); else voice(v, n.c.rpm || 4000, n.c.throttle, .13 / (1 + n.d * .09), n.pan, n.dop); }
-    const v = Math.abs(me.speed), sl = Math.max(...me.slip); set(noise.wind.g.gain, Math.min(.12, v * v * .0000165)); set(noise.wind.f.frequency, 350 + v * 11);
-    set(noise.squeal.g.gain, me.offTrack ? 0 : Math.max(0, Math.min(1, sl - .95)) * .16 * Math.min(1, v / 12)); set(noise.rough.g.gain, (me.onKerb ? .4 : me.offTrack ? .3 : 0) * Math.min(1, v / 15)); set(noise.hit.g.gain, (me.hit || 0) * .8, .01);
+    for (let i = 0; i < 3; i++) { const n = near[i], v = voices[i + 1]; if (!n || n.d > 160) set(v.g.gain, 0, .1); else voice(v, n.c.rpm || 4000, n.c.throttle, .11 / (1 + n.d * .08), n.pan, n.dop); }
+    const v = Math.abs(me.speed), sl = Math.max(...me.slip); set(noise.wind.g.gain, (away ? .2 : 1) * Math.min(.12, v * v * .0000165)); set(noise.wind.f.frequency, 350 + v * 11);
+    set(noise.squeal.g.gain, me.offTrack ? 0 : Math.max(0, Math.min(1, sl - .95)) * .16 * Math.min(1, v / 12)); set(noise.rough.g.gain, (me.onKerb ? 1.1 : me.offTrack ? .9 : 0) * (away ? .25 : 1) * Math.min(1, v / 15)); set(noise.hit.g.gain, Math.min(1, me.hit || 0) * 2.6 * (away ? .4 : 1), .01);
   }
   function beep(f, len) { if (!A) return; const o = A.createOscillator(), g = A.createGain(); o.frequency.value = f; g.gain.value = .12; g.gain.setTargetAtTime(0, A.currentTime + len, .03); o.connect(g).connect(master); o.start(); o.stop(A.currentTime + len + .3); }
-  return { init, update, beep, get on() { return on; }, toggle() { on = !on; if (A) set(master.gain, on ? .5 : 0); return on; } };
+  return { init, update, beep, get on() { return on; }, toggle() { on = !on; if (A) set(master.gain, on ? LOUD : 0); return on; } };
 }
