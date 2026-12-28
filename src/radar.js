@@ -9,7 +9,7 @@ export function nearby(me, cars) {
     const ahead = dx * s + dz * c, right = -dx * c + dz * s;
     const gap = Math.hypot(Math.max(0, Math.abs(ahead) - CAR_L), Math.max(0, Math.abs(right) - CAR_W));
     if (gap > RANGE) continue;
-    const beside = Math.abs(ahead) < CAR_L && Math.abs(right) < 6;
+    const beside = Math.abs(ahead) < CAR_L * 1.35 && Math.abs(right) > 1 && Math.abs(right) < 6.5;
     out.push({ car: o, ahead, right, turn: me.h - o.h, gap, level: gap < 1.6 ? 2 : gap < 6 ? 1 : 0, side: beside ? Math.sign(right) : 0 });
   }
   return out;
